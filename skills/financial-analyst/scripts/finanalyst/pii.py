@@ -326,6 +326,13 @@ def _hmac_token(value: object, key_bytes: bytes, prefix: str) -> object:
     return f"{prefix}-{digest}"
 
 
+def _key_fingerprint(key: str) -> str:
+    """Короткий отпечаток ключа для отчёта (не само значение ключа)."""
+    import hashlib
+
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
 def sanitize_tables(
     tables: dict[str, pd.DataFrame],
     mode: str = "strict",
@@ -359,9 +366,24 @@ def sanitize_tables(
             f"Контроль качества ПДн не пройден (pii_columns_absent): обнаружены ПДн в {details}"
         )
 
-    raw_key = secret_key or os.environ.get("FINANALYST_PII_KEY") or secrets.token_hex(32)
+    key_fingerprint: str | None = None
+    if mode == "redact":
+        raw_key = secret_key or os.environ.get("FINANALYST_PII_KEY") or os.environ.get("PII_HMAC_KEY")
+        if not raw_key or len(raw_key) < 16:
+            raise ValueError(
+                "Режим pii_mode=redact требует HMAC-ключ длиной не менее 16 символов. "
+                "Передайте --pii-hmac-key или установите переменную окружения FINANALYST_PII_KEY. "
+                "Рекомендуется: openssl rand -hex 32"
+            )
+        key_bytes = raw_key.encode("utf-8")
+        key_fingerprint = _key_fingerprint(raw_key)
+    else:
+        raw_key = secret_key or os.environ.get("FINANALYST_PII_KEY") or secrets.token_hex(32)
+        assert raw_key is not None
+        key_bytes = raw_key.encode("utf-8")
+        key_fingerprint = _key_fingerprint(raw_key) if secret_key else None
+
     key_ephemeral = mode == "redact" and secret_key is None and not os.environ.get("FINANALYST_PII_KEY")
-    key_bytes = raw_key.encode("utf-8")
 
     prefix_map = {
         "client_id": "CL",
@@ -416,6 +438,7 @@ def sanitize_tables(
         "findings": [f.to_dict() for f in applied_findings],
         "pseudonymized_columns": sorted(set(pseudonymized_cols)),
         "key_ephemeral": key_ephemeral,
+        "key_fingerprint": key_fingerprint,
         "assumption": (
             "Прямые ПДн удалены на уровне колонок, идентификаторы заменены сквозным HMAC-SHA256 "
             "(16 hex-символов). "

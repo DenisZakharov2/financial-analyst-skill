@@ -1,4 +1,4 @@
-"""PostgreSQL-адаптер: чтение таблиц из БД через SQLAlchemy/asyncpg.
+"""PostgreSQL-адаптер: чтение таблиц из БД через SQLAlchemy/psycopg.
 
 Поддерживает:
 - Чтение всех известных таблиц (KNOWN_TABLES) по именам
@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from typing import Iterator
 
@@ -17,6 +18,18 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from ..core import KNOWN_TABLES, DataLoadError
+
+_SCHEMA_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
+
+
+def _validate_schema(schema: str) -> str:
+    """Валидировать имя схемы PostgreSQL: только буквы, цифры, подчёркивание."""
+    if not schema or not _SCHEMA_RE.match(schema):
+        raise ValueError(
+            f"Недопустимое имя схемы PostgreSQL: {schema!r}. "
+            "Разрешены только буквы, цифры и подчёркивание."
+        )
+    return schema
 
 
 @dataclass
@@ -30,6 +43,10 @@ class PostgresConfig:
     password: str = ""
     schema: str = "public"
     chunksize: int | None = None
+
+    def __post_init__(self):
+        if self.schema:
+            _validate_schema(self.schema)
 
     @property
     def dsn(self) -> str:
@@ -88,7 +105,8 @@ def load_tables_postgres(
 
     with engine.connect() as conn:
         # Проверяем схему
-        conn.execute(text(f"SET search_path TO {config.schema}"))
+        schema = _validate_schema(config.schema)
+        conn.execute(text("SET search_path TO :schema"), {"schema": schema})
 
         # Получаем список таблиц в схеме
         result = conn.execute(
@@ -141,7 +159,8 @@ def load_tables_postgres_streaming(
     engine = create_engine_from_config(config)
 
     with engine.connect() as conn:
-        conn.execute(text(f"SET search_path TO {config.schema}"))
+        schema = _validate_schema(config.schema)
+        conn.execute(text("SET search_path TO :schema"), {"schema": schema})
 
         # Проверяем существующие таблицы
         result = conn.execute(

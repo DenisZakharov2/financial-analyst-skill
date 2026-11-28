@@ -168,11 +168,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--strict", action="store_true",
                         help="Завершиться с кодом 2 при провале контроля качества")
     parser.add_argument("--pii-mode", choices=["strict", "redact", "off"], default="strict",
-                        help="Режим обработки ПДн: strict=остановить при обнаружении, redact=удалить ПДн и псевдонимизировать ключи, off=отключить проверку")
+                        help="Режим обработки ПДн: strict (блокировать), redact (удалять колонки + HMAC), off (без проверки)")
+    parser.add_argument("--pii-hmac-key", default=None, metavar="KEY",
+                        help="HMAC-ключ для псевдонимизации ПДн (или ENV FINANALYST_PII_KEY). Обязателен при --pii-mode=redact. В отчёт попадает только fingerprint ключа.")
     parser.add_argument("--chunksize", type=int, default=None, metavar="N",
                         help="Размер чанка для стримингового чтения CSV (None = полная загрузка). Включает streaming-режим для больших выгрузок.")
     parser.add_argument("--plugins-dir", type=Path, action="append", default=None, metavar="PATH",
-                        help="Директория с пользовательскими плагинами метрик (можно указать несколько раз).")
+                        help="Каталог с пользовательскими плагинами метрик (можно указать несколько раз)")
+    parser.add_argument("--allow-untrusted-plugins", action="store_true",
+                        help="Разрешить загрузку плагинов без предупреждения о безопасности (небезопасно)")
     parser.add_argument("--scenario", type=Path, default=None, metavar="PATH",
                         help="YAML файл со сценариями для what-if анализа")
     parser.add_argument("--scenario-list", choices=["standard", "all"], default=None,
@@ -736,7 +740,7 @@ def _stage_load_streaming(p: _Pipeline) -> None:
             pii_mode = getattr(args, "pii_mode", "strict")
             p.pii_mode = pii_mode
             if pii_mode != "off":
-                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode)
+                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode, secret_key=args.pii_hmac_key)
                 if pii_report.get("pii_found"):
                     if pii_mode == "strict":
                         pass
@@ -867,7 +871,7 @@ def _stage_load_files(p: _Pipeline) -> None:
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
     if pii_mode != "off":
-        tables, pii_report = sanitize_tables(tables, mode=pii_mode)
+        tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=args.pii_hmac_key)
         if pii_report.get("pii_found"):
             if pii_mode == "strict":
                 # В строгом режиме sanitize_tables бросает ValueError,
@@ -875,7 +879,8 @@ def _stage_load_files(p: _Pipeline) -> None:
                 pass
             p.notes.append(
                 f"PII: режим={pii_mode}, удалены колонки={pii_report['findings']}, "
-                f"псевдонимизированы ключи={pii_report['pseudonymized_columns']}"
+                f"псевдонимизированы ключи={pii_report['pseudonymized_columns']}, "
+                f"ключ={pii_report.get('key_fingerprint', '-')}"
             )
             if pii_report.get("key_ephemeral"):
                 p.notes.append(
@@ -948,13 +953,14 @@ def _stage_load_postgres(p: _Pipeline) -> None:
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
     if pii_mode != "off":
-        tables, pii_report = sanitize_tables(tables, mode=pii_mode)
+        tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=args.pii_hmac_key)
         if pii_report.get("pii_found"):
             if pii_mode == "strict":
                 pass
             p.notes.append(
                 f"PII: режим={pii_mode}, удалены колонки={pii_report['findings']}, "
-                f"псевдонимизированы ключи={pii_report['pseudonymized_columns']}"
+                f"псевдонимизированы ключи={pii_report['pseudonymized_columns']}, "
+                f"ключ={pii_report.get('key_fingerprint', '-')}"
             )
             if pii_report.get("key_ephemeral"):
                 p.notes.append(
@@ -1029,7 +1035,7 @@ def _stage_load_postgres_streaming(p: _Pipeline) -> None:
             pii_mode = getattr(args, "pii_mode", "strict")
             p.pii_mode = pii_mode
             if pii_mode != "off":
-                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode)
+                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode, secret_key=args.pii_hmac_key)
                 if pii_report.get("pii_found"):
                     if pii_mode == "strict":
                         pass
@@ -1935,7 +1941,7 @@ def _stage_plugins(p: _Pipeline) -> None:
 
     # Загружаем и выполняем каждый плагин
     for plugin_file in plugin_files:
-        meta = load_plugin(plugin_file)
+        meta = load_plugin(plugin_file, allow_untrusted=getattr(p.args, "allow_untrusted_plugins", False))
         if meta is None:
             p.warnings.append(f"Плагин {plugin_file.name}: не загружен (см. логи)")
             continue

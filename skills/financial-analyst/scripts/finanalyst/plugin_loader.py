@@ -46,12 +46,19 @@ def discover_plugins(dirs: list[Path]) -> list[Path]:
     return plugin_files
 
 
-def load_plugin(file_path: Path) -> PluginMeta | None:
+def load_plugin(file_path: Path, allow_untrusted: bool = False) -> PluginMeta | None:
     """Импортировать плагин из файла и вернуть его метаданные.
 
     Возвращает None, если плагин невалиден или не зарегистрировался.
     Ошибки логируются, но не выбрасываются (чтобы не ломать пайплайн).
     """
+    if not allow_untrusted:
+        logger.warning(
+            "Загрузка плагина из %s. Плагины выполняются в том же процессе. "
+            "Используйте только доверенный код. "
+            "Для отключения предупреждения передайте --allow-untrusted-plugins",
+            file_path,
+        )
     module_name = f"finanalyst_plugin_{file_path.stem}_{id(file_path)}"
 
     try:
