@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.1 — 2026-11-28
+
+**Тестирование и качество**
+
+- `tests/test_regulatory_unit.py` — dedicated unit-тесты регуляторных отчётов (частичные/пустые таблицы, дефолты конфига, Basel Pillar3)
+- `tests/test_bi_integration_unit.py` — dedicated unit-тесты BI-экспорта (реестр, экспортеры, пустые данные, экспорт без форматов)
+- `tests/test_memory_efficient_unit.py` — dedicated unit-тесты memory-efficient режима (пустые DataFrame, слияние агрегаторов, приоритет синонимов)
+- `tests/test_streamlit_app.py` — dedicated unit-тесты Streamlit UI (импорт, точка входа, 7 страниц)
+- Все 364 теста пройдены; ruff и mypy чисты
+
+**Исправлено**
+
+- Типизация: `-> None` в `__init__`/`_register_builtins` в `memory_efficient.py` и `bi_integration.py`; `set[str]` вместо bare `set`
+- Версия в Streamlit sidebar синхронизирована с пакетом (2.2.1)
+
 ## 2.2.0 — 2026-11-28
 
 **Добавлено**
