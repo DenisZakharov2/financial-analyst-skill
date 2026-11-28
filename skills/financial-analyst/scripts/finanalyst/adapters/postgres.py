@@ -104,9 +104,9 @@ def load_tables_postgres(
     errors: list[str] = []
 
     with engine.connect() as conn:
-        # Проверяем схему
+        # Проверяем схему (валидирована regex — только безопасные символы)
         schema = _validate_schema(config.schema)
-        conn.execute(text("SET search_path TO :schema"), {"schema": schema})
+        conn.execute(text(f"SET search_path TO {schema}"))
 
         # Получаем список таблиц в схеме
         result = conn.execute(
@@ -160,7 +160,7 @@ def load_tables_postgres_streaming(
 
     with engine.connect() as conn:
         schema = _validate_schema(config.schema)
-        conn.execute(text("SET search_path TO :schema"), {"schema": schema})
+        conn.execute(text(f"SET search_path TO {schema}"))
 
         # Проверяем существующие таблицы
         result = conn.execute(
