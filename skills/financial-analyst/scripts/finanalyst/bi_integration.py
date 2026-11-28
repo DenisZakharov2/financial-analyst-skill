@@ -641,12 +641,12 @@ class BigQueryConnector(DWHConnector):
 class BIRegistry:
     """Реестр доступных экспортеров и коннекторов."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._exporters: dict[str, BIExporter] = {}
         self._connectors: dict[str, type[DWHConnector]] = {}
         self._register_builtins()
 
-    def _register_builtins(self):
+    def _register_builtins(self) -> None:
         # Файловые экспортеры
         self.register_exporter(CSVExporter())
         self.register_exporter(ParquetExporter())

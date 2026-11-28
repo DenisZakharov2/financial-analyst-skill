@@ -284,9 +284,9 @@ def _new_period_bucket() -> dict[str, float | int]:
 class FinanceAggregator(IncrementalAggregator):
     """Инкрементальная агрегация финансов."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.periods: dict[str, dict] = defaultdict(_new_period_bucket)
-        self.product_codes_set: set = set()
+        self.product_codes_set: set[str] = set()
 
     def update(self, chunk: pd.DataFrame) -> None:
         if "period" not in chunk.columns:
@@ -338,7 +338,7 @@ class FinanceAggregator(IncrementalAggregator):
 class FunnelAggregator(IncrementalAggregator):
     """Инкрементальная агрегация воронки."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.stage_counts: dict[str, int] = defaultdict(int)
         self.period_stage: dict[tuple, int] = defaultdict(int)
         self.product_stage: dict[tuple, int] = defaultdict(int)
