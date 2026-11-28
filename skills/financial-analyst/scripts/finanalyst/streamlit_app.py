@@ -973,7 +973,7 @@ def main():
     """Точка входа Streamlit приложения."""
     # Сайдбар навигации
     st.sidebar.title("📊 Financial Analyst")
-    st.sidebar.caption("Версия 2.1.9+")
+    st.sidebar.caption("Версия 2.2.0")
 
     pages = {
         "📁 Загрузка данных": page_upload,
