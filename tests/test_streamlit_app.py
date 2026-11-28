@@ -2,9 +2,14 @@
 
 Проверяют, что модуль импортируется, функции страниц существуют,
 и точка входа main() доступна. Не запускают сам Streamlit (нет браузера).
+Пропускаются, если streamlit не установлен (опциональная зависимость).
 """
 
 from __future__ import annotations
+
+import pytest
+
+streamlit = pytest.importorskip("streamlit", reason="streamlit не установлен (опциональная зависимость)")
 
 import finanalyst.streamlit_app as app
 
