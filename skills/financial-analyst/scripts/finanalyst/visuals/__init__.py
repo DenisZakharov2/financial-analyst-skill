@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from .metrics import robust_z
+from ..metrics import robust_z
 
 
 def records(frame: pd.DataFrame | None) -> list[dict]:
