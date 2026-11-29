@@ -12,7 +12,8 @@
 - `pipeline/stages/plugins.py`: восстановлена полная реализация загрузки и выполнения плагинов (была обрезана при рефакторинге).
 - `credit_risk.py` (модуль, не стадия): исправлен баг на стр. 112-113 — `portfolio.get("balance", 0)` возвращал `int 0`, у которого нет `.fillna()`. Теперь проверка наличия колонки перед вызовом `.fillna()`.
 - `pipeline/stages/credit_risk.py`: исправлено добавление разделов — теперь 3-кортежи (name, frame, assumption) вместо 2-кортежей, совместимо с `flatten_metrics`.
-- Все 374 теста проходят (8 skipped postgres), ruff чистый.
+- `visuals/__init__.py`: HTML-дашборд (`build_full_dashboard`, `build_dashboard`) подставлял `datetime.now()` в «сформировано», тогда как DOCX/PDF/RTF берут дату из `meta["generated_at"]`. Теперь все форматы используют единый штамп из `meta` (хелпер `_generated_label`) — устранено расхождение дат внутри одного прогона.
+- Все 374 теста проходят (8 skipped postgres), ruff и mypy чистые.
 
 ## 2.2.7 — 2026-11-29
 

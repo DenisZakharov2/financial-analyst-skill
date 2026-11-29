@@ -22,6 +22,25 @@ def records(frame: pd.DataFrame | None) -> list[dict]:
         return []
     return frame.to_dict("records")
 
+
+def _generated_label(meta: dict | None) -> str:
+    """Единая дата формирования: из ``meta["generated_at"]``, иначе текущее время.
+
+    DOCX/PDF/RTF берут дату из того же ``meta``, поэтому HTML-дашборд обязан
+    делать так же — иначе внутри одного прогона разъезжаются минуты, если
+    генерация пересекает границу минуты.
+    """
+    import datetime as dt
+
+    generated_at = (meta or {}).get("generated_at")
+    if generated_at:
+        try:
+            return dt.datetime.fromisoformat(str(generated_at).replace("Z", "+00:00")).strftime("%d.%m.%Y %H:%M")
+        except (ValueError, AttributeError):
+            pass
+    return dt.datetime.now().strftime("%d.%m.%Y %H:%M")
+
+
 PALETTE = {
     "navy": "#1f2937",
     "slate": "#374151",
@@ -466,7 +485,8 @@ window.addEventListener("load", init);
 
 
 def build_dashboard(survey: pd.DataFrame, indicator: str, path: Path,
-                    title: str = "Интерактивный дашборд") -> Path | None:
+                    title: str = "Интерактивный дашборд",
+                    generated_at: str | None = None) -> Path | None:
     """Собрать офлайн-дашборд: фильтр по отрасли + окно наблюдения (только для macro_survey)."""
     if survey is None or survey.empty:
         return None
@@ -532,13 +552,12 @@ def build_dashboard(survey: pd.DataFrame, indicator: str, path: Path,
     safe_indicator = html.escape(indicator)
     safe_data = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace("</", "<\\/")
 
-    import datetime as dt
     html_out = (DASHBOARD_TEMPLATE
             .replace("__PLOTLY__", get_plotlyjs())
             .replace("__DATA__", safe_data)
             .replace("__TITLE__", safe_title)
             .replace("__INDICATOR__", safe_indicator)
-            .replace("__GENERATED__", dt.datetime.now().strftime("%d.%m.%Y %H:%M")))
+            .replace("__GENERATED__", _generated_label({"generated_at": generated_at})))
     path.write_text(html_out, encoding="utf-8")
     return path
 
@@ -789,7 +808,6 @@ def build_full_dashboard(metrics_payload: dict, charts: dict, out_path: Path,
         return None
 
     import base64
-    import datetime as dt
     import html
     from pathlib import Path
 
@@ -839,7 +857,7 @@ def build_full_dashboard(metrics_payload: dict, charts: dict, out_path: Path,
             .replace("__PLOTLY__", get_plotlyjs())
             .replace("__DATA__", safe_data)
             .replace("__TITLE__", safe_title)
-            .replace("__GENERATED__", dt.datetime.now().strftime("%d.%m.%Y %H:%M")))
+            .replace("__GENERATED__", _generated_label(metrics_payload.get("meta"))))
 
     out_path.write_text(html_out, encoding="utf-8")
     return out_path

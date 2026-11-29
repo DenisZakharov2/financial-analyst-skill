@@ -110,7 +110,8 @@ def _stage_macro(p: _Pipeline) -> None:
 
     if "html" in p.formats:
         build_dashboard(survey, indicator, p.out_dir / "dashboard.html",
-                        title=f"Дашборд: {indicator}")
+                        title=f"Дашборд: {indicator}",
+                        generated_at=p.metrics_payload.get("meta", {}).get("generated_at"))
 
     # --- Лаговые связи макропоказателей (--drivers) ---
     if getattr(p.args, "drivers", False):
