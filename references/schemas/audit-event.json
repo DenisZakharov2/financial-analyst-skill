@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "finanalyst-audit-event.json",
+  "title": "Financial Analyst Audit Event",
+  "type": "object",
+  "required": ["ts", "event"],
+  "properties": {
+    "ts": { "type": "string", "format": "date-time" },
+    "event": {
+      "enum": [
+        "run_start", "run_end", "config_loaded", "tables_loaded",
+        "pii_processed", "quality_checked", "stage_start", "stage_end",
+        "metric_computed", "chart_generated", "plugin_executed",
+        "report_generated", "error"
+      ]
+    },
+    "run_id": { "type": "string" },
+    "details": { "type": "object" }
+  }
+}

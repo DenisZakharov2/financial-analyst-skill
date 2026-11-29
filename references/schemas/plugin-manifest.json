@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "finanalyst-plugin-manifest.json",
+  "title": "Financial Analyst Plugin Manifest",
+  "type": "object",
+  "required": ["name", "version", "api_version", "entry_point", "sha256"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$" },
+    "version": { "type": "string" },
+    "api_version": { "const": "1.0" },
+    "entry_point": { "type": "string" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "description": { "type": "string", "maxLength": 300 },
+    "author": { "type": "string" },
+    "license": { "type": "string", "default": "MIT" },
+    "timeout_sec": { "type": "number", "minimum": 1, "maximum": 120, "default": 15 },
+    "required_tables": { "type": "array", "items": { "type": "string" } },
+    "required_columns": {
+      "type": "object",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "allowed_imports": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": ["pandas", "numpy", "math", "statistics", "datetime"]
+    },
+    "output_type": { "enum": ["dataframe", "dict", "metric"], "default": "dataframe" }
+  }
+}

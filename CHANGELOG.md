@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.5 — 2026-11-29
+
+**P1 — Качество для агентов и трассируемость**
+
+- `metrics/` (package): `explain.py` с `build_explanation()` — поле `explanations` в `totals` метрик `par30/60/90`, `nim`, `cac`, `arpu`, `ltv_gross` (formula, numerator, denominator, source_tables, source_columns, contract). Старое API с числами на верхнем уровне не ломается.
+- `cli.py`: новая subcommand `query --metric --data-dir --filter --json` для точечного запроса одной метрики coding-агентами.
+- `audit.py`: `AuditLogger` пишет `audit.jsonl` (run_id, ts, event, details) в `out_dir`; события `run_start`, `tables_loaded`, `run_end`.
+- `references/schemas/`: 4 JSON Schema контракта — `pipeline-config-2.3.json`, `metric-result.json`, `plugin-manifest.json`, `audit-event.json`.
+- Тесты: `tests/test_property_redact_invariant.py` (invariant суммы после redact), `test_postgres.py` (SQL-инъекция схемы), `test_plugins.py` (отказ плагина без compute, side-effects).
+- Все 374 теста пройдены; ruff и mypy чисты.
+
 ## 2.2.4 — 2026-11-28
 
 **Исправление regex имени схемы**

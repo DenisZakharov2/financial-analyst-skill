@@ -290,3 +290,31 @@ def test_postgres_known_tables_loaded(pg_config):
         if known in existing:
             assert known in tables, f"Известная таблица {known} не загрузилась"
         # macro_survey в БД нет — это нормально (только в файлах)
+
+
+# --------------------------------------------------------------------------
+# Тесты на SQL-инъекцию в имени схемы (P1-6)
+# Не требуют реальной БД — проверяют только _validate_schema.
+# --------------------------------------------------------------------------
+def test_validate_schema_rejects_injection():
+    """Спецсимволы в схеме должны вызывать ValueError."""
+    from finanalyst.adapters.postgres import _validate_schema
+
+    for bad in ["'; DROP TABLE users; --", "public; --", "1 OR 1=1",
+                "public; DROP TABLE pg_class", "public, pg_catalog",
+                "public; DELETE FROM portfolio", "my.schema", "public; DROP TABLE users"]:
+        try:
+            _validate_schema(bad)
+        except ValueError:
+            continue
+        else:
+            raise AssertionError(f"Схема {bad!r} должна быть отклонена")
+
+
+def test_validate_schema_allows_hyphen():
+    """Схемы с дефисом (cli-schema, yaml-schema) должны проходить."""
+    from finanalyst.adapters.postgres import _validate_schema
+
+    for good in ["cli-schema", "yaml-schema", "public", "my_schema", "schema_123"]:
+        assert _validate_schema(good) == good
+

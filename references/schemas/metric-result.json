@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "finanalyst-metric-result.json",
+  "title": "Financial Analyst Metric Result (explainable)",
+  "type": "object",
+  "required": ["name", "value", "status"],
+  "properties": {
+    "name": { "type": "string" },
+    "value": { "type": ["number", "null"] },
+    "formatted_value": { "type": "string" },
+    "unit": { "type": "string" },
+    "status": { "enum": ["ok", "null", "warning", "error"] },
+    "explanation": {
+      "type": "object",
+      "properties": {
+        "formula": { "type": "string" },
+        "numerator": { "type": ["number", "null"] },
+        "denominator": { "type": ["number", "null"] },
+        "filters": { "type": "array", "items": { "type": "string" } },
+        "group_by": { "type": "array", "items": { "type": "string" } },
+        "source_tables": { "type": "array", "items": { "type": "string" } },
+        "source_columns": { "type": "array", "items": { "type": "string" } },
+        "grain": { "type": "string" },
+        "contract": { "type": "string", "description": "Ссылка на metric-contracts.md" }
+      }
+    },
+    "chart": {
+      "type": ["object", "null"],
+      "properties": {
+        "png": { "type": "string" },
+        "svg": { "type": "string" }
+      }
+    }
+  }
+}

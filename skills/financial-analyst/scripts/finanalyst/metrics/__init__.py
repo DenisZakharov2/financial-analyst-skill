@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .core import (
+from ..core import (
     STAGE_ORDER,
     STAGE_RANK,
     drop_total_rows,
@@ -17,6 +17,7 @@ from .core import (
     period_step,
     period_ym,
 )
+from .explain import build_explanation
 
 # Порядок этапов воронки определён в core: контроль качества использует его же.
 
@@ -68,7 +69,7 @@ def _new_clients(clients: pd.DataFrame | None, finance: pd.DataFrame,
     if date_column is None:
         return None
 
-    from .core import _period_to_ym
+    from ..core import _period_to_ym
 
     reg_yms: list[str] = []
     for val in clients[date_column]:
@@ -208,6 +209,38 @@ def portfolio_summary(
         "par90_pct": _overall_par(df, 90),
         "top10_clients_share_pct": concentration,
         "excluded_total_rows": excluded,
+        "explanations": {
+            "par30": build_explanation(
+                "sum(balance where dpd >= 30) / sum(balance)",
+                numerator=float(df.loc[df["dpd"] >= 30, "balance"].sum()),
+                denominator=float(df["balance"].sum(min_count=1)),
+                filters=["dpd >= 30"],
+                source_tables=["portfolio"],
+                source_columns=["balance", "dpd"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#par-30",
+            ),
+            "par60": build_explanation(
+                "sum(balance where dpd >= 60) / sum(balance)",
+                numerator=float(df.loc[df["dpd"] >= 60, "balance"].sum()),
+                denominator=float(df["balance"].sum(min_count=1)),
+                filters=["dpd >= 60"],
+                source_tables=["portfolio"],
+                source_columns=["balance", "dpd"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#par-60",
+            ),
+            "par90": build_explanation(
+                "sum(balance where dpd >= 90) / sum(balance)",
+                numerator=float(df.loc[df["dpd"] >= 90, "balance"].sum()),
+                denominator=float(df["balance"].sum(min_count=1)),
+                filters=["dpd >= 90"],
+                source_tables=["portfolio"],
+                source_columns=["balance", "dpd"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#par-90",
+            ),
+        },
     }
     return {"rows": rows, "totals": totals, "rows_total": int(len(df))}
 
@@ -363,6 +396,15 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
             funding = float(col("funding_cost").sum())
             totals["nim_pct"] = round((interest - funding) / months / avg_assets * 100 * 12, 2)
             totals["nim_months"] = months
+            totals["explanations"] = {"nim": build_explanation(
+                "(interest_income - funding_cost) / months / avg_assets * 100 * 12",
+                numerator=interest - funding,
+                denominator=months * avg_assets / 12 * 100,
+                source_tables=["finance", "portfolio"],
+                source_columns=["interest_income", "funding_cost", "balance"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#nim",
+            )}  # type: ignore[assignment]
     return {"rows": rows, "totals": totals}
 
 
@@ -477,6 +519,34 @@ def unit_economics(
         "ltv_cac": ratio,
         "payback_months": payback,
         "assumptions": assumptions,
+        "explanations": {
+            "cac": build_explanation(
+                "marketing_cost / new_clients",
+                numerator=marketing,
+                denominator=cac_base if cac_base else None,
+                source_tables=["finance", "clients", "portfolio"],
+                source_columns=["marketing_cost", "client_id"],
+                grain="period",
+                contract="references/metric-contracts.md#cac",
+            ),
+            "arpu": build_explanation(
+                "revenue / active_clients / months",
+                numerator=revenue,
+                denominator=(active_clients * months) if active_clients else None,
+                source_tables=["finance", "portfolio"],
+                source_columns=["interest_income", "fee_income", "premium", "balance"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#arpu",
+            ),
+            "ltv_gross": build_explanation(
+                "arpu * margin_ratio * lifetime_months",
+                numerator=ltv_gross,
+                source_tables=["finance"],
+                source_columns=["interest_income", "fee_income", "premium"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#ltv",
+            ),
+        },
     }
 
 

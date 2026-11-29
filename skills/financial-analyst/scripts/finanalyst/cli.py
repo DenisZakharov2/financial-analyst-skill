@@ -22,6 +22,7 @@ import pandas as pd
 
 from . import __version__
 from .adapters import cbr_survey, client_csv, postgres
+from .audit import get_audit
 from .bi_integration import (
     BIExportConfig,
     BigQueryConfig,
@@ -277,6 +278,15 @@ def build_parser() -> argparse.ArgumentParser:
     pg_group.add_argument("--pg-schema", default=None, help="Схема PostgreSQL (по умолчанию public)")
     pg_group.add_argument("--pg-chunksize", type=int, default=None, metavar="N",
                           help="Размер чанка для чтения из PostgreSQL")
+
+    # --- Subcommands для агентов (P1-2: команда query) ---
+    sub = parser.add_subparsers(dest="command")
+    query_p = sub.add_parser("query", help="Точечный запрос метрики (для агентов)")
+    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac")
+    query_p.add_argument("--data-dir", type=Path, required=True, help="Каталог с CSV/Excel")
+    query_p.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
+                         help="Фильтр KEY=VALUE (можно указать несколько раз)")
+    query_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
 
     return parser
 
@@ -2448,7 +2458,13 @@ def run(args: argparse.Namespace) -> int:
     data_dir, out_dir, charts_dir, formats, chunksize, config = _prepare_dirs(args)
     p = _Pipeline(args=args, data_dir=data_dir, out_dir=out_dir,
                   charts_dir=charts_dir, formats=formats, config=config, chunksize=chunksize)
+    # P1-3: audit log
+    audit = get_audit(out_dir)
+    audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir))
     _stage_load(p)
+    loaded = [name for name, df in p.tables.items() if df is not None]
+    rows = sum(len(df) for df in p.tables.values() if df is not None)
+    audit.log("tables_loaded", tables=loaded, rows=rows)
     _stage_ab_test(p)
     _stage_quality(p)
     assert p.quality is not None
@@ -2473,11 +2489,101 @@ def run(args: argparse.Namespace) -> int:
     _stage_regulatory(p)
     _stage_bi_export(p)
     _stage_reports(p)
+    audit.log("run_end", status="ok")
+    audit.close()
+    return 0
+
+
+def _compute_single_metric(metric: str, tables: dict) -> dict | None:
+    """Рассчитать одну метрику по загруженным таблицам (для команды query)."""
+    from .metrics import finance_summary, portfolio_summary, unit_economics
+
+    portfolio = tables.get("portfolio")
+    finance = tables.get("finance")
+    clients = tables.get("clients")
+    products = tables.get("products")
+    m = metric.lower()
+
+    if m in ("par_30", "par30"):
+        if portfolio is None:
+            return None
+        result = portfolio_summary(portfolio, products, clients)
+        val = result["totals"]["par30_pct"]
+        return _wrap("par_30", val, result["totals"]["explanations"]["par30"])
+    if m in ("par_60", "par60"):
+        if portfolio is None:
+            return None
+        result = portfolio_summary(portfolio, products, clients)
+        val = result["totals"]["par60_pct"]
+        return _wrap("par_60", val, result["totals"]["explanations"]["par60"])
+    if m in ("par_90", "par90"):
+        if portfolio is None:
+            return None
+        result = portfolio_summary(portfolio, products, clients)
+        val = result["totals"]["par90_pct"]
+        return _wrap("par_90", val, result["totals"]["explanations"]["par90"])
+    if m == "nim":
+        if finance is None:
+            return None
+        result = finance_summary(finance, portfolio)
+        val = result["totals"].get("nim_pct")
+        expl = result["totals"].get("explanations", {}).get("nim")
+        return _wrap("nim", val, expl)
+    if m in ("cac", "arpu", "ltv_gross", "ltv_cac"):
+        if finance is None:
+            return None
+        result = unit_economics(finance, clients=clients, portfolio=portfolio)
+        val = result.get(m)
+        expl = result.get("explanations", {}).get(m)
+        return _wrap(m, val, expl)
+    return None
+
+
+def _wrap(name: str, value, explanation: dict | None) -> dict:
+    """Обернуть значение метрики в единый формат ответа query."""
+    if value is None or (isinstance(value, float) and value != value):  # NaN
+        status = "null"
+        formatted = "null"
+    else:
+        status = "ok"
+        formatted = f"{value:.2f}%"
+    return {
+        "name": name,
+        "value": value,
+        "formatted_value": formatted,
+        "unit": "ratio",
+        "status": status,
+        "explanation": explanation,
+    }
+
+
+def cmd_query(args: argparse.Namespace) -> int:
+    """Точечный запрос одной метрики (для coding-агентов, P1-2)."""
+    from .core import load_tables
+
+    if not args.data_dir:
+        print("--data-dir обязателен для команды query", file=sys.stderr)
+        return 2
+
+    tables = load_tables(args.data_dir)
+    result = _compute_single_metric(args.metric, tables)
+    if result is None:
+        print(f"Неизвестная метрика или нет данных: {args.metric}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        print(json.dumps(json_ready(result), ensure_ascii=False))
+    else:
+        print(f"{result['name']}: {result['formatted_value']}")
+        if result.get("explanation"):
+            print(f"  формула: {result['explanation']['formula']}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if getattr(args, "command", None) == "query":
+        return cmd_query(args)
     try:
         return run(args)
     except (DataLoadError, MetricError, ValueError) as exc:

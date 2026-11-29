@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "financial-analyst-skill"
-version = "2.2.4"
+version = "2.2.5"
 description = "Financial analyst skill for Hermes Agent: portfolio, funnel, unit economics, forecasting"
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
@@ -36,7 +36,7 @@ streamlit = ["streamlit>=1.35,<2", "plotly>=5.22,<6"]
 
 [tool.setuptools]
 package-dir = {"" = "skills/financial-analyst/scripts"}
-packages = ["finanalyst", "finanalyst.adapters"]
+packages = ["finanalyst", "finanalyst.adapters", "finanalyst.metrics"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -553,3 +553,44 @@ def test_example_product_profitability_loads(tmp_path: Path):
     assert meta is not None
     assert meta["name"] == "product_profitability"
     assert len(meta["metrics"]) == 1
+
+
+# --------------------------------------------------------------------------
+# Тесты на отказ плагина (P1-7)
+# --------------------------------------------------------------------------
+def test_validate_plugin_missing_compute():
+    """Плагин без ключа compute не проходит валидацию."""
+    from finanalyst.plugins import validate_plugin
+
+    meta = {
+        "name": "test",
+        "version": "1.0.0",
+        "api_version": "1.0",
+        "metrics": [{
+            "name": "m1",
+            "display_name": "M1",
+            "description": "desc",
+            "required_tables": [],
+            "required_columns": {},
+            # compute отсутствует
+            "output_schema": {},
+        }],
+        "hooks": {},
+    }
+    errors = validate_plugin(meta)
+    assert len(errors) > 0
+    assert any("compute" in e.lower() for e in errors)
+
+
+def test_plugin_side_effects_write_file(tmp_path, plugin_context, sample_tables):
+    """Плагин со side-effects (запись в файл) выполняется через таймаут-обёртку."""
+    marker_file = tmp_path / "side_effect.marker"
+
+    def compute(tables, ctx):
+        marker_file.write_text("touched", encoding="utf-8")
+        return pd.DataFrame({"ok": [1]})
+
+    result = run_plugin_with_timeout(compute, sample_tables, plugin_context, timeout_sec=5)
+    assert len(result) == 1
+    assert marker_file.read_text(encoding="utf-8") == "touched"
+
