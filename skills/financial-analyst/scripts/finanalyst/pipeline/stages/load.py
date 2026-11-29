@@ -50,7 +50,7 @@ def _stage_load_streaming(p: _Pipeline) -> None:
                             if path.suffix.lower() in WORKBOOK_SUFFIXES)
     survey_paths = ([path for path in workbook_paths if path.name.lower().startswith("stat_")]
                     if args.adapter == "auto" else workbook_paths)
-    excel_tables: dict[str.DataFrame] = {}
+    excel_tables: dict[str, pd.DataFrame] = {}
     if args.adapter in {"auto", "cbr"}:
         for path in survey_paths:
             survey = cbr_survey.parse_workbook(path)
@@ -144,7 +144,7 @@ def _stage_load_streaming(p: _Pipeline) -> None:
     # Теперь объединяем накопленные таблицы и считаем метрики
     # Для streaming-режима собираем полные таблицы (они уже в памяти после конкатенации)
     # но только те, что нужны для метрик
-    tables: dict[str.DataFrame] = {}
+    tables: dict[str, pd.DataFrame] = {}
 
     if agg_portfolio:
         tables["portfolio"] = pd.concat(agg_portfolio, ignore_index=True)
@@ -434,7 +434,7 @@ def _stage_load_postgres_streaming(p: _Pipeline) -> None:
     p.notes.append(f"PostgreSQL streaming: обработано чанков: {total_chunks}")
 
     # Объединяем накопленные таблицы
-    tables: dict[str.DataFrame] = {}
+    tables: dict[str, pd.DataFrame] = {}
 
     if agg_portfolio:
         tables["portfolio"] = pd.concat(agg_portfolio, ignore_index=True)

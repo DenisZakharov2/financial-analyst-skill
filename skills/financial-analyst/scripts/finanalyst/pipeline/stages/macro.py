@@ -116,6 +116,7 @@ def _stage_macro(p: _Pipeline) -> None:
     if getattr(p.args, "drivers", False):
         industry_frame = survey[survey["industry"] == industry]
         lead_lag = macro_lead_lag(
+            industry_frame,
             period_col="period" if "period" in industry_frame.columns else "period_start",
             max_lag=getattr(p.args, "drivers_max_lag", 3),
         )

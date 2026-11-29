@@ -24,8 +24,9 @@ def _stage_bi_export(p: _Pipeline) -> None:
     log(p.args, "BI-интеграция: экспорт метрик...")
 
     # Подготавливаем конфиг BI экспорта
+    from pathlib import Path
     bi_config = BIExportConfig(
-        output_dir=getattr(p.args, "bi_output_dir", "./bi_export"),
+        output_dir=Path(getattr(p.args, "bi_output_dir", "./bi_export")),
         file_formats=getattr(p.args, "bi_formats", "parquet,csv").split(","),
         compression=getattr(p.args, "bi_compression", "snappy"),
         partition_cols=getattr(p.args, "bi_partition_by", None),

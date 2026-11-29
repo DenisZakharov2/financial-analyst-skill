@@ -11,7 +11,7 @@ from ..pipeline import _Pipeline
 from ..utils import headline_row, records
 
 
-def _run_forecast(revenue_series: pd.DataFrame, args) -> dict | None:
+def _run_forecast(revenue_series: pd.DataFrame, args) -> dict:
     """Прогноз по ряду: legacy (линейный тренд) или каскад моделей с бэктестом."""
     from ...forecast import forecast_advanced
     try:
