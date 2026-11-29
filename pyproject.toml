@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "financial-analyst-skill"
-version = "2.2.5"
+version = "2.2.6"
 description = "Financial analyst skill for Hermes Agent: portfolio, funnel, unit economics, forecasting"
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
@@ -22,6 +22,7 @@ dependencies = [
     "reportlab>=4.1,<5",
     "xlrd>=2.0,<3",
     "pypdf>=4.0,<6.0",
+    "pydantic>=2.0,<3",
 ]
 
 [project.scripts]

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.2.6 — 2026-11-29
+
+**P2-1 — Pydantic-модель конфига с жёсткой валидацией YAML**
+
+- `config_model.py`: Pydantic-модель `PipelineConfigModel` со вложенными
+  моделями (`PostgresConfig`, `ABTestConfig`, `SegmentationConfig`,
+  `CohortConfig`, `MigrationConfig`, `VintageConfig`, `CreditRiskConfig`,
+  `DriversConfig`, `ComparisonConfig`, `UnitEconomicsConfig`,
+  `PluginsConfig`, `ScenarioConfig`). `extra='forbid'` — неизвестные поля
+  в YAML вызывают `ValidationError` (ранее молча игнорировались).
+- `config.py`: `PipelineConfig.from_dict(data, strict=True)`,
+  `from_file(path, strict=True)` — жёсткая Pydantic-валидация;
+  `to_pydantic()` / `from_pydantic()` — конвертация между datacask
+  и Pydantic. Старый API (strict=False по умолчанию) не ломается.
+- `pyproject.toml`, `requirements.txt`, `requirements.lock.txt`: добавлена
+  зависимость `pydantic>=2.0,<3`.
+- Все 374 теста пройдены; ruff и mypy чисты.
+
 ## 2.2.5 — 2026-11-29
 
 **P1 — Качество для агентов и трассируемость**

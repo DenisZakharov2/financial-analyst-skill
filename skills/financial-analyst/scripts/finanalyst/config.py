@@ -1,4 +1,11 @@
-"""YAML-конфигурация пайплайна: декларативная настройка всех параметров."""
+"""YAML-конфигурация пайплайна: декларативная настройка всех параметров.
+
+Обратная совместимость: ``PipelineConfig`` (dataclass), ``from_dict``,
+``from_file``, ``to_dict`` и ``merge_configs`` работают как прежде.
+При ``strict=True`` в ``from_dict``/``from_file`` включается жёсткая
+Pydantic-валидация: неизвестные поля в YAML вызывают ``ValueError``
+(ранее они молча игнорировались).
+"""
 
 from __future__ import annotations
 
@@ -7,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from .config_model import PipelineConfigModel
 
 
 @dataclass
@@ -72,17 +81,33 @@ class PipelineConfig:
     title: str = "Финансовый аналитический отчёт"
 
     @classmethod
-    def from_file(cls, path: Path) -> PipelineConfig:
-        """Загрузить конфиг из YAML файла."""
+    def from_file(cls, path: Path, strict: bool = False) -> "PipelineConfig":
+        """Загрузить конфиг из YAML файла.
+
+        Args:
+            path: путь к YAML файлу.
+            strict: если True — жёсткая Pydantic-валидация, неизвестные
+                поля вызывают ValueError. Иначе — старое поведение
+                (фильтрация известных полей).
+        """
         if not path.exists():
             raise FileNotFoundError(f"Файл конфига не найден: {path}")
         with path.open(encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
-        return cls.from_dict(data)
+        return cls.from_dict(data, strict=strict)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> PipelineConfig:
-        """Создать конфиг из словаря."""
+    def from_dict(cls, data: dict[str, Any], strict: bool = False) -> "PipelineConfig":
+        """Создать конфиг из словаря.
+
+        Args:
+            data: сырые данные из YAML.
+            strict: если True — жёсткая Pydantic-валидация, неизвестные
+                поля вызывают ValueError. Иначе — старое поведение
+                (фильтрация известных полей).
+        """
+        if strict:
+            return cls._from_pydantic(data)
         # Извлекаем известные поля, остальное игнорируем
         known_fields = {
             "source", "data_dir", "postgres",
@@ -92,6 +117,30 @@ class PipelineConfig:
             "migration", "vintage", "credit_risk", "drivers", "comparison", "plugins", "scenario", "title",
         }
         filtered = {k: v for k, v in data.items() if k in known_fields}
+        return cls(**filtered)
+
+    @classmethod
+    def _from_pydantic(cls, data: dict[str, Any]) -> "PipelineConfig":
+        """Создать PipelineConfig через Pydantic-валидацию (жёсткий режим)."""
+        try:
+            model = PipelineConfigModel(**data)
+        except Exception as exc:  # pydantic.ValidationError или ValueError
+            raise ValueError(f"Некорректный конфиг: {exc}") from exc
+        raw = model.to_pipeline_config()
+        allowed = set(cls.__dataclass_fields__.keys())
+        filtered = {k: v for k, v in raw.items() if k in allowed}
+        return cls(**filtered)
+
+    def to_pydantic(self) -> PipelineConfigModel:
+        """Вернуть конфиг в виде Pydantic-модели."""
+        return PipelineConfigModel(**self.to_dict())
+
+    @classmethod
+    def from_pydantic(cls, model: PipelineConfigModel) -> "PipelineConfig":
+        """Создать PipelineConfig из Pydantic-модели."""
+        raw = model.to_pipeline_config()
+        allowed = set(cls.__dataclass_fields__.keys())
+        filtered = {k: v for k, v in raw.items() if k in allowed}
         return cls(**filtered)
 
     def to_dict(self) -> dict[str, Any]:
