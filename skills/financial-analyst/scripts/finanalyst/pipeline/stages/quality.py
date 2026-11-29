@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from ...core import assert_no_blocking_failures, validate_inputs
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records, log
-
+from ..utils import log
 
 
 def _stage_quality(p: _Pipeline) -> None:

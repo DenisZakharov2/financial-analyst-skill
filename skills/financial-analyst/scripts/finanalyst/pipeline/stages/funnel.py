@@ -7,7 +7,7 @@ from ...metrics import funnel_summary
 from ...seasonality_tat import funnel_tat, seasonality_summary
 from ...visuals import chart_funnel
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records, _safe_chart
+from ..utils import _safe_chart, headline_row, records
 
 
 def _stage_funnel(p: _Pipeline) -> None:

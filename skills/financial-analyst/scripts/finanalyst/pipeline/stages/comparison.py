@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import pandas as pd
-from pathlib import Path
 import secrets
+from pathlib import Path
+
+import pandas as pd
 
 from ...adapters import client_csv
 from ...comparison import compare_snapshots

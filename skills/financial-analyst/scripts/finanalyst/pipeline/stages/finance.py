@@ -1,19 +1,14 @@
 """Раздел «Финансы»: показатели, юнит-экономика, сезонность и прогноз выручки."""
 
 from __future__ import annotations
-import pandas as pd
-from ..pipeline import _Pipeline
-from ..utils import headline_row, records
-import pandas as pd
-
-
 
 import pandas as pd
 
 from ...metrics import finance_summary, unit_economics
 from ...reporting import fmt_num
 from ...seasonality_tat import seasonality_summary
-
+from ..pipeline import _Pipeline
+from ..utils import headline_row, records
 
 
 def _run_forecast(revenue_series: pd.DataFrame, args) -> dict | None:

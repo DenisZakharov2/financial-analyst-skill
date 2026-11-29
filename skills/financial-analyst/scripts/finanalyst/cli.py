@@ -29,7 +29,30 @@ from .metrics import (
 
 # Ре-экспорт из pipeline/ для обратной совместимости с тестами и внешним кодом
 from .pipeline import _Pipeline
-from .pipeline.stages import *  # noqa: F401,F403 - ре-экспорт всех стадий cli.py
+from .pipeline.stages import (
+    _stage_ab_report,
+    _stage_ab_test,
+    _stage_bi_export,
+    _stage_cohort,
+    _stage_comparison,
+    _stage_credit_risk,
+    _stage_finance,
+    _stage_funnel,
+    _stage_load,
+    _stage_macro,
+    _stage_macro_tables,
+    _stage_memory_efficient,
+    _stage_metrics,
+    _stage_migration,
+    _stage_plugins,
+    _stage_portfolio,
+    _stage_quality,
+    _stage_regulatory,
+    _stage_reports,
+    _stage_scenario,
+    _stage_segmentation,
+    _stage_vintage,
+)
 from .pipeline.utils import (
     json_ready,
 )

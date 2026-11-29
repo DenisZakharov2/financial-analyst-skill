@@ -7,7 +7,6 @@ from ..pipeline import _Pipeline
 from ..utils import _safe_chart, headline_row, records
 
 
-
 def _stage_macro_tables(p: _Pipeline) -> None:
     """Раздел «Рыночные таблицы» (macro_*): структура, динамика, аномалии, графики."""
     macro_specs = {

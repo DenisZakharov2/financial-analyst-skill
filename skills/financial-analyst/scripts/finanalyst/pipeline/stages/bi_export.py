@@ -8,7 +8,7 @@ from ...bi_integration import (
     run_bi_export,
 )
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records, log
+from ..utils import log
 
 
 def _stage_bi_export(p: _Pipeline) -> None:

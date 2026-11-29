@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from pathlib import Path
 import secrets
+from pathlib import Path
 
 from ...adapters import client_csv
 from ...core import load_tables
 from ...migration import migration_matrix
 from ...pii import sanitize_tables
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records
+from ..utils import records
 
 
 def _stage_migration(p: _Pipeline) -> None:

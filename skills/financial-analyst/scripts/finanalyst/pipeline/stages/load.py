@@ -1,17 +1,11 @@
 from __future__ import annotations
-import pandas as pd
-from ..pipeline import _Pipeline
-from ..utils import headline_row, records
-import pandas as pd
-
-
 
 import pandas as pd
 
 from ...adapters import cbr_survey, client_csv, postgres
-from ...core import WORKBOOK_SUFFIXES, KNOWN_TABLES, load_tables, load_tables_streaming, normalize_periods
+from ...core import KNOWN_TABLES, WORKBOOK_SUFFIXES, load_tables, load_tables_streaming, normalize_periods
 from ...pii import sanitize_tables
-
+from ..pipeline import _Pipeline
 
 
 def _stage_load(p: _Pipeline) -> None:

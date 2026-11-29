@@ -1,15 +1,12 @@
 """Раздел «Эксперимент»: отчёт по A/B-тесту."""
 
 from __future__ import annotations
-import pandas as pd
-from ..pipeline import _Pipeline
-from ..utils import headline_row, records
-import pandas as pd
 
-
+import pandas as pd
 
 from ...reporting import fmt_num
-
+from ..pipeline import _Pipeline
+from ..utils import headline_row
 
 
 def _ab_report_frame(result: dict):
@@ -35,7 +32,6 @@ def _ab_report_frame(result: dict):
         {"Показатель": "SRM пройден", "Значение": "да" if srm.get("srm_ok") else "нет", "Ед.": ""},
         {"Показатель": "Вывод", "Значение": result.get("recommendation_text", ""), "Ед.": ""},
     ]
-    import pandas as pd
     return pd.DataFrame(rows)
 
 

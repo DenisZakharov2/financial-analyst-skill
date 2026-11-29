@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 
 from ...metrics import build_insights
 from ..pipeline import _Pipeline
-from ..utils import flatten_metrics, headline_rows, flat_values, json_ready, records
-import json
+from ..utils import flat_values, flatten_metrics, headline_rows, json_ready
 
 
 def _stage_metrics(p: _Pipeline) -> None:

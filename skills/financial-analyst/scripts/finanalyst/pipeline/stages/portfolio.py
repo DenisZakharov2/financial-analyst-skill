@@ -8,7 +8,6 @@ from ..pipeline import _Pipeline
 from ..utils import _safe_chart, headline_row, records
 
 
-
 def _stage_portfolio(p: _Pipeline) -> None:
     """Раздел «Портфель»: сводка по типам продуктов и график."""
     portfolio = p.tables.get("portfolio")

@@ -8,7 +8,7 @@ from ...reporting import (
 )
 from ...visuals import build_full_dashboard
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records, log
+from ..utils import log
 
 
 def _stage_reports(p: _Pipeline) -> None:

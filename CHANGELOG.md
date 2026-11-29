@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.2.8 — 2026-11-29
+
+**P2-2 — Доводка рефакторинга до зелёного CI**
+
+- Исправлены все ошибки линтинга (ruff) в `pipeline/stages/*.py`: удалены неиспользуемые импорты (F401), переопределения (F811), неопределённые имена (F821), сортировка импортов (I001).
+- Добавлены в `cli.py` явные ре-экспорты всех `_stage_*` из `pipeline.stages` вместо `import *` — устранены F405 предупреждения ruff.
+- `pipeline/utils.py`: добавлены недостающие хелперы `_series`, `_pick_industry`, `_correlations` (макро-раздел), `_init_metrics_payload` (инициализация metrics_payload).
+- `pipeline/stages/macro.py`: импорты хелперов из `pipeline.utils`, `_run_forecast` из `pipeline.stages.finance`.
+- `pipeline/stages/scenario.py`: импорты `_init_metrics_payload` из `pipeline.utils`, стадий — из конкретных модулей (избегает циклических импортов).
+- `pipeline/stages/plugins.py`: восстановлена полная реализация загрузки и выполнения плагинов (была обрезана при рефакторинге).
+- `credit_risk.py` (модуль, не стадия): исправлен баг на стр. 112-113 — `portfolio.get("balance", 0)` возвращал `int 0`, у которого нет `.fillna()`. Теперь проверка наличия колонки перед вызовом `.fillna()`.
+- `pipeline/stages/credit_risk.py`: исправлено добавление разделов — теперь 3-кортежи (name, frame, assumption) вместо 2-кортежей, совместимо с `flatten_metrics`.
+- Все 374 теста проходят (8 skipped postgres), ruff чистый.
+
 ## 2.2.7 — 2026-11-29
 
 **P2-2 — Рефакторинг cli.py на pipeline/stages/**

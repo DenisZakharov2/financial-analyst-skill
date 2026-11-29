@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ...migration import vintage_analysis
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records
+from ..utils import records
 
 
 def _stage_vintage(p: _Pipeline) -> None:

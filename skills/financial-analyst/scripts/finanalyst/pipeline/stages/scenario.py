@@ -1,15 +1,30 @@
 from __future__ import annotations
 
-
-from ...core import (QualityReport)
-from ...scenario import (Scenario, ScenarioEngine, create_standard_scenarios, extract_key_metrics_from_payload, scenario_results_summary, scenario_results_to_dataframe)
-from ..pipeline import _Pipeline
-from ..utils import headline_row, records
 from ...core import QualityReport
-from ...scenario import (Scenario, scenario_results_to_dataframe)
-import yaml
-
-
+from ...scenario import (
+    Scenario,
+    ScenarioEngine,
+    create_standard_scenarios,
+    extract_key_metrics_from_payload,
+    scenario_results_summary,
+    scenario_results_to_dataframe,
+)
+from ..pipeline import _Pipeline
+from ..utils import _init_metrics_payload
+from .ab_report import _stage_ab_report
+from .cohort import _stage_cohort
+from .comparison import _stage_comparison
+from .credit_risk import _stage_credit_risk
+from .finance import _stage_finance
+from .funnel import _stage_funnel
+from .macro import _stage_macro
+from .macro_tables import _stage_macro_tables
+from .metrics import _stage_metrics
+from .migration import _stage_migration
+from .plugins import _stage_plugins
+from .portfolio import _stage_portfolio
+from .segmentation import _stage_segmentation
+from .vintage import _stage_vintage
 
 
 def _stage_scenario(p: _Pipeline) -> None:
@@ -38,6 +53,7 @@ def _stage_scenario(p: _Pipeline) -> None:
         # Создаём упрощённый pipeline object только для расчёта метрик
         from argparse import Namespace
         from dataclasses import dataclass, field
+        from pathlib import Path
 
         @dataclass
         class TempPipeline:
@@ -72,7 +88,7 @@ def _stage_scenario(p: _Pipeline) -> None:
             compare_dirs=None,
             source="files",
             pii_mode="strict",
-            format="docxf,xlsx,pptx,rtf,html",
+            format="docx,xlsx,pptx,rtf,html",
             lifetime_months=12,
         )
         temp_p = TempPipeline(args=temp_args, config=temp_config, tables=p.tables, data_dir=p.data_dir, chunksize=p.chunksize, out_dir=p.out_dir)
@@ -117,7 +133,6 @@ def _stage_scenario(p: _Pipeline) -> None:
     # 1. Загрузить из YAML файла
     config_file = scenario_config.get("config_file")
     if config_file:
-        from pathlib import Path
 
         import yaml
         with open(config_file, encoding="utf-8") as f:
@@ -182,4 +197,3 @@ def _stage_scenario(p: _Pipeline) -> None:
         p.notes.append(f"Сценарии: выполнено {len(results)} сценариев")
     else:
         p.warnings.append("Сценарии: не получены результаты")
-

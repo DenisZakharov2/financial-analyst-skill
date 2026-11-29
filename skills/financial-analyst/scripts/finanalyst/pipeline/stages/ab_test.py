@@ -6,7 +6,6 @@ import pandas as pd
 
 from ...experiments import run_ab_test
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records
 
 
 def _ab_source(tables: dict[str, pd.DataFrame], group_col: str) -> tuple[str | None, pd.DataFrame | None]:

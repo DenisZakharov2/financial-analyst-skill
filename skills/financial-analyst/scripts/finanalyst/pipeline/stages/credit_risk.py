@@ -8,7 +8,7 @@ from ...credit_risk import (
     credit_risk_summary_frame,
 )
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records
+from ..utils import headline_row
 
 
 def _stage_credit_risk(p: _Pipeline) -> None:
@@ -29,9 +29,10 @@ def _stage_credit_risk(p: _Pipeline) -> None:
         return
 
     # Summary frame for report
-    frame = credit_risk_summary_frame(result)
+    summary_frame = credit_risk_summary_frame(result)
     p.sections.append((
         "Кредитный риск: PD, LGD, EAD, Expected Loss, RWA",
+        summary_frame,
         result["assumption"],
     ))
 
@@ -40,6 +41,7 @@ def _stage_credit_risk(p: _Pipeline) -> None:
         prod_frame = pd.DataFrame(result["summary_by_product"])
         p.sections.append((
             "Кредитный риск: разбивка по продуктам",
+            prod_frame,
             "EAD-weighted averages per product.",
         ))
 
@@ -47,6 +49,7 @@ def _stage_credit_risk(p: _Pipeline) -> None:
         bucket_frame = pd.DataFrame(result["summary_by_bucket"])
         p.sections.append((
             "Кредитный риск: разбивка по PAR-бакетам",
+            bucket_frame,
             "EAD-weighted averages per PAR bucket.",
         ))
 

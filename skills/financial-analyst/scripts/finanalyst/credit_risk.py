@@ -109,8 +109,15 @@ def _calculate_ead(
         ead = pd.to_numeric(portfolio["ead"], errors="coerce")
         return ead.clip(lower=0.0).fillna(0.0)
 
-    balance = pd.to_numeric(portfolio.get("balance", 0), errors="coerce").fillna(0.0)
-    limit = pd.to_numeric(portfolio.get("limit_amount", 0), errors="coerce").fillna(0.0)
+    if "balance" in portfolio.columns:
+        balance = pd.to_numeric(portfolio["balance"], errors="coerce").fillna(0.0)
+    else:
+        balance = pd.Series(0.0, index=portfolio.index)
+
+    if "limit_amount" in portfolio.columns:
+        limit = pd.to_numeric(portfolio["limit_amount"], errors="coerce").fillna(0.0)
+    else:
+        limit = pd.Series(0.0, index=portfolio.index)
 
     # Undrawn = max(0, limit - balance) for credit lines
     undrawn = (limit - balance).clip(lower=0.0)

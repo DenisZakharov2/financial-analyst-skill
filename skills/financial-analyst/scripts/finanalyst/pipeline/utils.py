@@ -7,10 +7,14 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from .. import __version__
+from ..metrics import macro_correlation
 from ..reporting import fmt_num
 
 
@@ -153,3 +157,75 @@ def _safe_chart(p, key: str, warning: str, build) -> None:
         pass
     except Exception as e:
         p.warnings.append(f"{warning}: {e}")
+
+
+# --- Макро-хелперы (ранее были в cli.py) ---
+
+def _series(survey: pd.DataFrame, indicator: str, industry: str) -> pd.DataFrame:
+    """Получить временной ряд для показателя и отрасли."""
+    subset = survey[(survey["indicator"] == indicator) & (survey["industry"] == industry)]
+    return (subset.groupby("period_start", as_index=False)["value"].mean()
+              .sort_values("period_start"))
+
+
+def _pick_industry(survey: pd.DataFrame, indicator: str) -> str:
+    """Выбрать отрасль для показателя: предпочитаем «Экономика всего», иначе — самую большую по покрытию."""
+    subset = survey[survey["indicator"] == indicator]
+    for preferred in ("Экономика всего", "Экономика", "Всего"):
+        if preferred in set(subset["industry"]):
+            return preferred
+    counts = subset.groupby("industry")["value"].count().sort_values(ascending=False)
+    return str(counts.index[0])
+
+
+def _correlations(survey: pd.DataFrame, industry: str, max_indicators: int = 8,
+                  top_n: int = 10) -> dict:
+    """Попарные корреляции показателей одной отрасли и матрица для графика.
+
+    Ограничение ``max_indicators`` держит перестановочный тест (2000 итераций
+    на пару) в разумном времени: восемь показателей — это 28 пар.
+    """
+    subset = survey[survey["industry"] == industry]
+    wide = (subset.pivot_table(index="period_start", columns="indicator", values="value",
+                               aggfunc="first").sort_index())
+    if wide.shape[1] < 2:
+        return {"pairs": pd.DataFrame(), "matrix": pd.DataFrame(), "tested": 0}
+    coverage = wide.notna().sum().sort_values(ascending=False)
+    names = list(coverage.index[:max_indicators])
+    pairs = []
+    for position, left_name in enumerate(names):
+        for right_name in names[position + 1:]:
+            left = wide[[left_name]].rename(columns={left_name: "_left"}).reset_index()
+            right = wide[[right_name]].rename(columns={right_name: "_right"}).reset_index()
+            result = macro_correlation(left, right, "_left", "_right")
+            if result["pearson"] is None:
+                continue
+            pairs.append({"indicator_1": str(left_name), "indicator_2": str(right_name),
+                          "n": result["n"], "pearson": result["pearson"],
+                          "spearman": result["spearman"], "p_value": result["p_value"]})
+    if not pairs:
+        return {"pairs": pd.DataFrame(), "matrix": pd.DataFrame(), "tested": 0}
+    frame = pd.DataFrame(pairs)
+    frame = (frame.reindex(frame["pearson"].abs().sort_values(ascending=False).index)
+              .head(top_n).reset_index(drop=True))
+    matrix = wide[names].corr(method="pearson").round(3)
+    return {"pairs": frame, "matrix": matrix, "tested": len(pairs)}
+
+
+# --- Инициализация metrics_payload ---
+
+def _init_metrics_payload(p) -> None:
+    """Инициализирует metrics_payload: метаданные, качество и накопители разделов."""
+    assert p.quality is not None
+    p.metrics_payload = {
+        "meta": {
+            "version": __version__,
+            "data_dir": p.data_dir.name,
+            "adapter": p.args.adapter,
+            "generated_at": datetime.now().isoformat(timespec="seconds"),
+        },
+        "quality": p.quality.to_dict(),
+        "assumptions": p.assumptions,
+        "warnings": p.warnings,
+        "sections": {},
+    }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ...memory_efficient import run_streaming_pipeline
 from ..pipeline import _Pipeline
-from ..utils import headline_row, records, log
+from ..utils import log
 
 
 def _stage_memory_efficient(p: _Pipeline) -> None:

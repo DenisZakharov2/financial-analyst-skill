@@ -8,7 +8,6 @@ from ..pipeline import _Pipeline
 from ..utils import headline_row, records
 
 
-
 def _segment_report_frame(profiles):
     """Профили сегментов в виде таблицы отчёта."""
     view = profiles.copy()

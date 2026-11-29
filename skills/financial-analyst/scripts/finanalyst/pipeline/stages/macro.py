@@ -1,20 +1,23 @@
 from __future__ import annotations
-import pandas as pd
-from ..pipeline import _Pipeline
-from ..utils import headline_row, records
-from ...metrics import MetricError
-from ...visuals import (build_dashboard, chart_series)
-import pandas as pd
 
-
+import pandas as pd
 
 from ...adapters import cbr_survey
 from ...core import period_labels
 from ...drivers import macro_lead_lag
-from ...metrics import macro_anomalies, macro_dynamics
-from ...metrics import (MetricError)
-from ...visuals import (build_dashboard, chart_anomalies, chart_correlation, chart_forecast, chart_series)
-
+from ...metrics import MetricError, macro_anomalies, macro_dynamics
+from ...visuals import build_dashboard, chart_anomalies, chart_correlation, chart_forecast, chart_series
+from ..pipeline import _Pipeline
+from ..utils import (
+    _correlations,
+    _pick_industry,
+    _safe_chart,
+    _series,
+    headline_row,
+    records,
+    short,
+)
+from .finance import _run_forecast
 
 
 def _stage_macro(p: _Pipeline) -> None:
@@ -132,4 +135,3 @@ def _stage_macro(p: _Pipeline) -> None:
                 "macro_survey"))
         else:
             p.warnings.append(f"Лаговая причинность не рассчитана: {lead_lag.get('assumption', '')}")
-
