@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.7 — 2026-11-29
+
+**P2-2 — Рефакторинг cli.py на pipeline/stages/**
+
+- `pipeline/pipeline.py`: класс `_Pipeline` — общее состояние конвейера.
+- `pipeline/utils.py`: вспомогательные функции (log, json_ready, flatten_metrics, headline_rows, flat_values, records, headline_row, short, _safe_chart).
+- `pipeline/stages/`: 22 файла по одной стадии каждый (_stage_load, _stage_portfolio, _stage_finance, _stage_funnel, и т.д.).
+- `cli.py`: сокращён с ~2600 до ~433 строк, оставлены только build_parser, _prepare_dirs, run, main, _compute_single_metric, _wrap, cmd_query.
+- Ре-экспорт всех стадий из cli.py для обратной совместимости со старыми тестами.
+- Все импорты в stages/ приведены к рабочему виду (относительные импорты с 3 точками к модулям finanalyst).
+- Версия 2.2.7.
+
 ## 2.2.6 — 2026-11-29
 
 **P2-1 — Pydantic-модель конфига с жёсткой валидацией YAML**
