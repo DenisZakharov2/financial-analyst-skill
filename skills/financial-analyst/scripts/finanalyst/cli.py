@@ -66,7 +66,7 @@ from .pipeline.utils import (
     json_ready,
 )
 from .visuals import (
-    setup_matplotlib,
+    apply_visuals_config,
 )
 
 # --------------------------------------------------------------------------
@@ -243,6 +243,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--labels", nargs=2, metavar=("BASE_LABEL", "TARGET_LABEL"), default=["base", "target"],
                         help="Подписи для сравниваемых срезов (по умолчанию base target)")
     parser.add_argument("--title", default="Финансовый аналитический отчёт")
+    # Визуализация (CLI overrides для YAML config.visuals)
+    parser.add_argument("--chart-theme", default=None, choices=["banking_light", "banking_dark", "minimal"],
+                        help="Тема графиков (перезаписывает YAML config.visuals.theme)")
+    parser.add_argument("--chart-dpi", type=int, default=None,
+                        help="DPI графиков (перезаписывает YAML config.visuals.dpi)")
+    parser.add_argument("--chart-palette", default=None, choices=["banking", "risk", "sequential", "diverging"],
+                        help="Цветовая палитра (перезаписывает YAML config.visuals.palette)")
+    parser.add_argument("--chart-font", default=None,
+                        help="Шрифт графиков (перезаписывает YAML config.visuals.font_family)")
+    parser.add_argument("--chart-width", type=float, default=None,
+                        help="Ширина графика в дюймах (перезаписывает YAML config.visuals.chart_width_inches)")
+    parser.add_argument("--chart-height", type=float, default=None,
+                        help="Высота графика в дюймах (перезаписывает YAML config.visuals.chart_height_inches)")
     parser.add_argument("--quiet", action="store_true")
 
     # PostgreSQL параметры
@@ -329,7 +342,6 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
         stale_chart.unlink()
     for stale in ("dashboard.html", "financial_analyst_report.html", "report.html"):
         (out_dir / stale).unlink(missing_ok=True)
-    setup_matplotlib()
 
     # chunksize: приоритет CLI > config > None
     chunksize = args.chunksize if args.chunksize is not None else config.chunksize
@@ -348,6 +360,8 @@ def run(args: argparse.Namespace) -> int:
     # P1-3: audit log
     audit = get_audit(out_dir)
     audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir))
+    # Визуализация: применить тему/DPI/палитру из конфига
+    apply_visuals_config(p)
     _stage_load(p)
     loaded = [name for name, df in p.tables.items() if df is not None]
     rows = sum(len(df) for df in p.tables.values() if df is not None)

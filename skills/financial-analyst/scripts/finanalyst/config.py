@@ -80,6 +80,19 @@ class PipelineConfig:
     # Метаданные отчёта
     title: str = "Финансовый аналитический отчёт"
 
+    # Визуализация (темы, DPI, палитры)
+    visuals: dict[str, Any] = field(default_factory=lambda: {
+        "theme": "banking_light",      # banking_light | banking_dark | minimal
+        "dpi": 300,                    # 72..600
+        "font_family": "DejaVu Sans",  # или Inter, Manrope если установлены
+        "palette": "banking",          # banking | risk | sequential | diverging
+        "language": "ru",              # ru | en
+        "show_source": True,           # подпись источника и даты
+        "show_watermark": False,       # водяной знак
+        "chart_width_inches": 10,
+        "chart_height_inches": 6,
+    })
+
     @classmethod
     def from_file(cls, path: Path, strict: bool = False) -> "PipelineConfig":
         """Загрузить конфиг из YAML файла.
@@ -115,6 +128,7 @@ class PipelineConfig:
             "strict", "pii_mode", "quality_thresholds", "output_formats",
             "chunksize", "ab_test", "segmentation", "cohort",
             "migration", "vintage", "credit_risk", "drivers", "comparison", "plugins", "scenario", "title",
+            "visuals",
         }
         filtered = {k: v for k, v in data.items() if k in known_fields}
         return cls(**filtered)
@@ -168,6 +182,7 @@ class PipelineConfig:
             "plugins": self.plugins,
             "scenario": self.scenario,
             "title": self.title,
+            "visuals": self.visuals,
         }
 
 
@@ -332,5 +347,25 @@ def merge_configs(
                     result.scenario["params"][key] = float(val)
                 except ValueError:
                     result.scenario["params"][key] = val
+
+    # Визуализация: CLI overrides для config.visuals
+    visuals_keys = {
+        "chart_theme": "theme",
+        "chart_dpi": "dpi",
+        "chart_palette": "palette",
+        "chart_font": "font_family",
+        "chart_width": "chart_width_inches",
+        "chart_height": "chart_height_inches",
+        "chart_formats": "formats",  # будет обработано отдельно в _prepare_dirs
+    }
+    if any(cli_args.get(k) is not None for k in visuals_keys if k != "chart_formats"):
+        if not result.visuals:
+            result.visuals = {}
+        for cli_key, visuals_key in visuals_keys.items():
+            if cli_key == "chart_formats":
+                continue  # обрабатывается в _prepare_dirs
+            value = cli_args.get(cli_key)
+            if value is not None:
+                result.visuals[visuals_key] = value
 
     return result

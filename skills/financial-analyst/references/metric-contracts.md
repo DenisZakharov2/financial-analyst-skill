@@ -59,6 +59,13 @@
 || `vintage_par90_pct` | винтаж | баланс с `dpd ≥ 90` | баланс винтажа | баланс = 0 → `null` | portfolio.dpd, balance ||
 || `vintage_active_rate_pct` | винтаж | активные счета (balance > 0, не закрыты) | все счета винтажа | счетов нет → `null` | portfolio ||
 
+| `frequency` | полис | число случаев (claim_id > 0 или claim_amount > 0) | число полисов | нет полисов → `null`; нет claim_amount → `null` | insurance_policies, insurance_claims |
+| `severity` | случай | сумма claim_amount | число случаев | случаев = 0 → `null` | insurance_claims |
+| `reserve_coverage` | полис | сумма reserve_amount | сумма claim_amount | claim_amount = 0 → `null`; нет reserve_amount → `null` | insurance_policies |
+| `volatility` | период | std(period_return) × √periods_per_year | — | периодов < 2 → `null` | pension_portfolio |
+| `tracking_error` | период | std(period_return - benchmark_return) × √periods_per_year | — | периодов < 2 → `null` | pension_portfolio, benchmark_return |
+| `allocation_drift` | класс актива | max |share_t - share_0| | — | периодов < 2 → `null`; классов нет → `null` | pension_portfolio |
+
 `nim_pct` — годовая ставка: поток за месяцы выгрузки приводится к месяцу и
 умножается на 12, иначе выручка за 6 месяцев делится на остаток одного дня.
 
