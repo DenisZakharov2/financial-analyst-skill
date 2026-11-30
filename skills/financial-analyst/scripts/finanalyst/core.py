@@ -61,19 +61,23 @@ def _detect_separator(path: Path) -> str | None:
     return best if counts[best] > 0 else None
 
 
-def _read_csv_flexible(path: Path) -> pd.DataFrame:
+def _read_csv_flexible(path: Path, nrows: int | None = None) -> pd.DataFrame:
     """Прочитать CSV с автоопределением кодировки и разделителя.
 
     Порядок кодировок: ``utf-8-sig`` → ``cp1251`` → ``utf-8``. Файл в cp1251
     раньше приводил к ``UnicodeDecodeError`` и ронял весь прогон.
+
+    ``nrows`` — прочитать только первые N строк (превью в Streamlit); та же
+    гибкость по кодировке, что и при полной загрузке, поэтому таблица из 1С
+    видна в превью, а не пропадает молча.
     """
     separator = _detect_separator(path)
     last_error: Exception | None = None
     for encoding in CSV_ENCODINGS:
         try:
             if separator:
-                return pd.read_csv(path, sep=separator, encoding=encoding)
-            return pd.read_csv(path, encoding=encoding)
+                return pd.read_csv(path, sep=separator, encoding=encoding, nrows=nrows)
+            return pd.read_csv(path, encoding=encoding, nrows=nrows)
         except UnicodeDecodeError as exc:
             last_error = exc
             continue
@@ -84,7 +88,46 @@ def _read_csv_flexible(path: Path) -> pd.DataFrame:
             break
     if last_error is not None:
         raise last_error
-    return pd.read_csv(path, encoding=CSV_ENCODINGS[0])
+    return pd.read_csv(path, encoding=CSV_ENCODINGS[0], nrows=nrows)
+
+
+def normalize_table_name(path: Path) -> str:
+    """Имя таблицы по имени файла: нижний регистр и Unicode-нормализация «ё».
+
+    Единственное место, где имя файла превращается в имя таблицы. Раньше это
+    правило было скопировано в четырёх местах (core ×2, memory_efficient,
+    Streamlit), и любая правка нормализации расходилась между ними.
+    """
+    return path.stem.strip().lower().replace("ё", "е")
+
+
+def discover_table_files(
+    data_dir: Path,
+    skip_patterns: tuple[str, ...] = (),
+) -> dict[str, Path]:
+    """Найти файлы с таблицами в каталоге: имя таблицы → путь.
+
+    Единая точка обхода каталога с данными для всех потребителей (обычная
+    загрузка, streaming, memory-efficient, превью Streamlit, оценки памяти).
+    До этого обход был скопирован в четырёх местах и расходился: превью
+    Streamlit не знало про cp1251 и молча не показывало таблицу из 1С.
+
+    ``skip_patterns`` — префиксы имён файлов (как есть, без нормализации),
+    которые нужно пропустить. Порядок — по имени файла; при совпадении имени
+    таблицы у нескольких расширений (``portfolio.csv`` и ``portfolio.xlsx``)
+    остаётся последнее в этом порядке.
+    """
+    if not data_dir.exists():
+        raise FileNotFoundError(f"Каталог с данными не найден: {data_dir}")
+
+    found: dict[str, Path] = {}
+    for path in sorted(data_dir.iterdir()):
+        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        if any(path.stem.startswith(pattern) for pattern in skip_patterns):
+            continue
+        found[normalize_table_name(path)] = path
+    return found
 
 
 def load_tables(data_dir: Path, skip_patterns: tuple[str, ...] = ()) -> dict[str, pd.DataFrame]:
@@ -97,15 +140,8 @@ def load_tables(data_dir: Path, skip_patterns: tuple[str, ...] = ()) -> dict[str
     """
     tables: dict[str, pd.DataFrame] = {}
     errors: list[str] = []
-    if not data_dir.exists():
-        raise FileNotFoundError(f"Каталог с данными не найден: {data_dir}")
 
-    for path in sorted(data_dir.iterdir()):
-        if path.suffix.lower() not in TEXT_SUFFIXES or not path.is_file():
-            continue
-        if any(path.stem.startswith(pattern) for pattern in skip_patterns):
-            continue
-        name = path.stem.strip().lower().replace("ё", "е")
+    for name, path in discover_table_files(data_dir, skip_patterns).items():
         try:
             if path.suffix.lower() == ".csv":
                 tables[name] = _read_csv_flexible(path)
@@ -137,18 +173,12 @@ def load_tables_streaming(
     if not data_dir.exists():
         raise FileNotFoundError(f"Каталог с данными не найден: {data_dir}")
 
-    # Сначала собираем все CSV файлы и их разделители/кодировки
+    # Единый обход каталога — тот же, что в load_tables/preview/оценке памяти.
+    # Разложить по читателям: CSV чанками, Excel целиком.
     csv_files: dict[str, tuple[Path, str | None, str]] = {}  # name -> (path, separator, encoding)
     excel_files: dict[str, Path] = {}
 
-    for path in sorted(data_dir.iterdir()):
-        if not path.is_file():
-            continue
-        if path.suffix.lower() not in TEXT_SUFFIXES:
-            continue
-        if any(path.stem.startswith(pattern) for pattern in skip_patterns):
-            continue
-        name = path.stem.strip().lower().replace("ё", "е")
+    for name, path in discover_table_files(data_dir, skip_patterns).items():
         if path.suffix.lower() == ".csv":
             separator = _detect_separator(path)
             # Определяем кодировку

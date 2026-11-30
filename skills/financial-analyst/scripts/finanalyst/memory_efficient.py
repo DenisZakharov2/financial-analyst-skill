@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterator
 import numpy as np
 import pandas as pd
 
-from .core import STAGE_ORDER, STAGE_RANK, load_tables_streaming
+from .core import STAGE_ORDER, STAGE_RANK, discover_table_files, load_tables_streaming
 
 # Группы синонимов: одна и та же сущность в разных выгрузках. В агрегатор
 # попадает только один источник из группы (первый найденный по приоритету),
@@ -41,11 +41,8 @@ TABLE_TO_AGGREGATOR.update({"finance": "finance", "clients": "clients"})
 
 
 def _table_names(data_dir: Path) -> set[str]:
-    return {
-        path.stem.strip().lower().replace("ё", "е")
-        for path in data_dir.iterdir()
-        if path.is_file() and path.suffix.lower() in {".csv", ".xls", ".xlsx"}
-    }
+    """Имена таблиц в каталоге — через единый обход core.discover_table_files."""
+    return set(discover_table_files(data_dir))
 
 
 def resolve_source_tables(data_dir: Path) -> dict[str, str]:
@@ -945,29 +942,33 @@ def estimate_memory_usage(
     data_dir: Path,
     chunksize: int = 50_000,
 ) -> dict[str, Any]:
-    """Оценка использования памяти для датасета."""
+    """Оценка использования памяти для датасета.
+
+    Состав файлов берётся из единого обхода каталога (``core.discover_table_files``),
+    то есть оцениваются ровно те файлы, которые конвейер действительно читает.
+    """
     total_rows = 0
     total_files = 0
     file_sizes = {}
 
-    for path in data_dir.iterdir():
-        if path.suffix.lower() in (".csv", ".xlsx", ".xls", ".parquet") and path.is_file():
-            size_mb = path.stat().st_size / 1024 / 1024
-            file_sizes[path.name] = round(size_mb, 1)
-            total_files += 1
+    for path in discover_table_files(data_dir).values():
+        size_mb = path.stat().st_size / 1024 / 1024
+        file_sizes[path.name] = round(size_mb, 1)
+        total_files += 1
 
-            if path.suffix.lower() == ".csv":
-                # Быстрая оценка строк
-                try:
-                    with open(path, "r", encoding="utf-8") as f:
-                        first_line = f.readline()
-                        if first_line:
-                            # Приблизительная оценка по размеру
-                            avg_line_size = len(first_line)
-                            est_rows = path.stat().st_size / avg_line_size
-                            total_rows += int(est_rows)
-                except Exception:
-                    pass
+        if path.suffix.lower() == ".csv":
+            # Быстрая оценка строк по длине первой строки. Кодировку не
+            # угадываем: выгрузка в cp1251 раньше роняла чтение и молча давала
+            # 0 строк в оценке, теперь байты читаются как есть (ASCII-шапка).
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    first_line = f.readline()
+                    if first_line:
+                        avg_line_size = len(first_line)
+                        est_rows = path.stat().st_size / avg_line_size
+                        total_rows += int(est_rows)
+            except OSError:
+                pass
 
     # Память на чанк
     chunk_memory_mb = chunksize * 1000 / 1024 / 1024  # ~1KB per row

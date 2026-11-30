@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "finanalyst-query-result.json",
+  "title": "Financial Analyst Query Result",
+  "description": "Единый формат ответа команды financial-analyst query --json",
+  "type": "object",
+  "required": ["metric", "value", "status"],
+  "properties": {
+    "metric": {
+      "type": "string",
+      "description": "Имя запрошенной метрики (par_30, cac, frequency, tracking_error, ...)"
+    },
+    "value": {
+      "type": ["number", "null"],
+      "description": "Численное значение метрики (ratio как доля, не проценты)"
+    },
+    "raw_value": {
+      "type": ["number", "null"],
+      "description": "Сырое значение без форматирования (дублирует value для совместимости)"
+    },
+    "formatted": {
+      "type": "string",
+      "description": "Человекочитаемое форматированное значение (например, '12.34%' или '—')"
+    },
+    "unit": {
+      "type": "string",
+      "enum": ["ratio", "percent", "currency", "times", "bps", ""],
+      "description": "Единица измерения значения"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "insufficient_data", "error"],
+      "description": "Статус расчёта: ok — посчитано, insufficient_data — нет данных, error — ошибка"
+    },
+    "explanation": {
+      "type": "object",
+      "description": "Объяснение расчёта (трассируемость)",
+      "properties": {
+        "formula": {
+          "type": "string",
+          "description": "Формула в виде строки"
+        },
+        "numerator": {
+          "type": ["number", "null"],
+          "description": "Числитель формулы (если применимо)"
+        },
+        "denominator": {
+          "type": ["number", "null"],
+          "description": "Знаменатель формулы (если применимо)"
+        },
+        "filters": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Применённые фильтры (например, ['dpd >= 30'])"
+        },
+        "source_tables": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Имена исходных таблиц (portfolio, finance, insurance_policies, ...)"
+        },
+        "source_columns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Имена исходных колонок (balance, dpd, premium, ...)"
+        },
+        "grain": {
+          "type": "string",
+          "enum": ["snapshot", "period", "cohort", "event"],
+          "description": "Зерно данных"
+        },
+        "contract": {
+          "type": "string",
+          "description": "Ссылка на контракт метрики в документации"
+        }
+      },
+      "required": ["formula"],
+      "additionalProperties": false
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Предупреждения, не блокирующие расчёт"
+    },
+    "chart_path": {
+      "type": ["string", "null"],
+      "description": "Путь к сгенерированному графику (если применимо)"
+    }
+  },
+  "additionalProperties": false
+}

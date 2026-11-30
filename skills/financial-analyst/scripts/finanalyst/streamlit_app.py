@@ -50,6 +50,11 @@ from finanalyst.cli import (  # noqa: E402
     _stage_segmentation,
     _stage_vintage,
 )
+from finanalyst.core import (  # noqa: E402
+    KNOWN_TABLES,
+    _read_csv_flexible,
+    discover_table_files,
+)
 from finanalyst.visuals import build_dashboard, chart_forecast, chart_funnel, chart_portfolio  # noqa: E402
 
 # ============================================================
@@ -62,21 +67,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-REQUIRED_TABLES = [
-    "portfolio",
-    "clients",
-    "finance",
-    "products",
-    "funnel",
-    "sales",
-]
-
-OPTIONAL_TABLES = [
-    "experiments",
-    "macro",
-    "marketing",
-]
 
 EXPECTED_COLUMNS = {
     "portfolio": [
@@ -237,24 +227,27 @@ def save_uploaded_files(uploaded_files: list) -> Path:
     return temp_dir
 
 
-def load_data_preview(data_dir: Path) -> dict[str, pd.DataFrame]:
-    """Загрузить превью данных (первые 5 строк каждой таблицы)."""
-    tables = {}
-    for table_name in REQUIRED_TABLES + OPTIONAL_TABLES:
-        for ext in [".csv", ".xlsx", ".parquet"]:
-            file_path = data_dir / f"{table_name}{ext}"
-            if file_path.exists():
-                try:
-                    if ext == ".csv":
-                        df = pd.read_csv(file_path, nrows=5)
-                    elif ext == ".xlsx":
-                        df = pd.read_excel(file_path, nrows=5)
-                    else:
-                        df = pd.read_parquet(file_path).head(5)
-                    tables[table_name] = df
-                    break
-                except Exception:
-                    pass
+def load_data_preview(data_dir: Path, nrows: int = 5) -> dict[str, pd.DataFrame]:
+    """Загрузить превью данных (первые строки каждой найденной таблицы).
+
+    Обход каталога и чтение CSV — те же, что в конвейере (``core``): имена
+    таблиц нормализуются одинаково, cp1251 и разделитель распознаются. Раньше
+    превью искало файл только с точным именем из своего списка и читало его
+    как utf-8, поэтому выгрузка из 1С/АБС не появлялась в интерфейсе, хотя
+    конвейер её видел. Заодно ушёл `.parquet`: конвейер его не читает, а
+    превью обещало.
+    """
+    tables: dict[str, pd.DataFrame] = {}
+    for table_name, file_path in discover_table_files(data_dir).items():
+        if table_name not in KNOWN_TABLES:
+            continue
+        try:
+            if file_path.suffix.lower() == ".csv":
+                tables[table_name] = _read_csv_flexible(file_path, nrows=nrows)
+            else:
+                tables[table_name] = pd.read_excel(file_path, sheet_name=0, nrows=nrows)
+        except Exception:  # noqa: BLE001 - превью не должно ронять UI; конвейер сообщит ошибку сам
+            continue
     return tables
 
 

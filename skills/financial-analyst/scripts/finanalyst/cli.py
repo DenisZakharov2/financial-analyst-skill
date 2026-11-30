@@ -21,6 +21,7 @@ from .core import (
     DataLoadError,
     load_tables,
 )
+from .insurance import frequency_severity as insurance_frequency_severity
 from .insurance import loss_ratio as insurance_loss_ratio
 from .metrics import (
     MetricError,
@@ -28,7 +29,9 @@ from .metrics import (
     portfolio_summary,
     unit_economics,
 )
+from .pension import allocation_drift as pension_allocation_drift
 from .pension import portfolio_return as pension_period_return
+from .pension import tracking_error as pension_tracking_error
 
 # Ре-экспорт из pipeline/ для обратной совместимости с тестами и внешним кодом
 from .pipeline import _Pipeline
@@ -254,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Subcommands для агентов (P1-2: команда query) ---
     sub = parser.add_subparsers(dest="command")
     query_p = sub.add_parser("query", help="Точечный запрос метрики (для агентов)")
-    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac, loss_ratio, pension_return")
+    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac, loss_ratio, frequency, severity, pension_return, tracking_error, allocation_drift")
     query_p.add_argument("--data-dir", type=Path, required=True, help="Каталог с CSV/Excel")
     query_p.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
                          help="Фильтр KEY=VALUE (можно указать несколько раз)")
@@ -390,39 +393,45 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
             return None
         result = portfolio_summary(portfolio, products, clients)
         val = result["totals"]["par30_pct"]
-        return _wrap("par_30", val, result["totals"]["explanations"]["par30"])
+        return _wrap("par_30", val, result["totals"]["explanations"]["par30"], unit="ratio")
     if m in ("par_60", "par60"):
         if portfolio is None:
             return None
         result = portfolio_summary(portfolio, products, clients)
         val = result["totals"]["par60_pct"]
-        return _wrap("par_60", val, result["totals"]["explanations"]["par60"])
+        return _wrap("par_60", val, result["totals"]["explanations"]["par60"], unit="ratio")
     if m in ("par_90", "par90"):
         if portfolio is None:
             return None
         result = portfolio_summary(portfolio, products, clients)
         val = result["totals"]["par90_pct"]
-        return _wrap("par_90", val, result["totals"]["explanations"]["par90"])
+        return _wrap("par_90", val, result["totals"]["explanations"]["par90"], unit="ratio")
     if m == "nim":
         if finance is None:
             return None
         result = finance_summary(finance, portfolio)
         val = result["totals"].get("nim_pct")
         expl = result["totals"].get("explanations", {}).get("nim")
-        return _wrap("nim", val, expl)
+        return _wrap("nim", val, expl, unit="ratio")
     if m in ("cac", "arpu", "ltv_gross", "ltv_cac"):
         if finance is None:
             return None
         result = unit_economics(finance, clients=clients, portfolio=portfolio)
         val = result.get(m)
         expl = result.get("explanations", {}).get(m)
-        return _wrap(m, val, expl)
+        if m == "cac":
+            return _wrap("cac", val, expl, unit="currency")
+        if m == "arpu":
+            return _wrap("arpu", val, expl, unit="currency")
+        if m == "ltv_gross":
+            return _wrap("ltv_gross", val, expl, unit="currency")
+        return _wrap("ltv_cac", val, expl, unit="times")
     if m in ("loss_ratio", "lossratio"):
         policies = tables.get("insurance_policies")
         result = insurance_loss_ratio(policies, tables.get("insurance_claims"))
         if not result.get("available"):
             return None
-        return _wrap("loss_ratio", result["value"] * 100, result["explanation"])
+        return _wrap("loss_ratio", result["value"] * 100, result["explanation"], unit="ratio")
     if m in ("pension_return", "portfolio_return"):
         pension = tables.get("pension_portfolio")
         if pension is None or "market_value" not in pension.columns:
@@ -433,25 +442,71 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
         result = pension_period_return(series)
         if not result.get("available"):
             return None
-        return _wrap("period_return", result["value"] * 100, result["explanation"])
+        return _wrap("period_return", result["value"] * 100, result["explanation"], unit="ratio")
+    # Метрики российского контура 2.3.0 (аддитивно, старые ветки не тронуты)
+    if m in ("frequency", "severity"):
+        policies = tables.get("insurance_policies")
+        result = insurance_frequency_severity(policies, tables.get("insurance_claims"))
+        if not result.get("available"):
+            return None
+        if m == "frequency":
+            return _wrap("frequency", result["value"], result["explanation"], unit="ratio")
+        return _wrap("severity", result["explanation"]["severity"], result["explanation"], unit="currency")
+    if m in ("tracking_error", "trackingerror"):
+        pension = tables.get("pension_portfolio")
+        if pension is None or "benchmark_return" not in pension.columns:
+            return None
+        if "market_value" not in pension.columns:
+            return None
+        totals = pension.copy()
+        totals["market_value"] = pd.to_numeric(totals["market_value"], errors="coerce")
+        series = totals.groupby("period")["market_value"].sum().sort_index()
+        returns = series.pct_change().dropna()
+        bench = (pension.assign(benchmark_return=pd.to_numeric(
+            pension["benchmark_return"], errors="coerce"))
+            .groupby("period")["benchmark_return"].mean().sort_index())
+        result = pension_tracking_error(returns, bench.reindex(returns.index))
+        if not result.get("available"):
+            return None
+        return _wrap("tracking_error", result["value"] * 100, result["explanation"], unit="ratio")
+    if m in ("allocation_drift", "allocationdrift"):
+        pension = tables.get("pension_portfolio")
+        result = pension_allocation_drift(pension)
+        if not result.get("available"):
+            return None
+        return _wrap("allocation_drift", result["value"] * 100, result["explanation"], unit="ratio")
     return None
 
 
-def _wrap(name: str, value, explanation: dict | None) -> dict:
-    """Обернуть значение метрики в единый формат ответа query."""
+def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warnings: list[str] | None = None) -> dict:
+    """Обернуть значение метрики в единый формат ответа query (совместимый с finanalyst-query-result.json)."""
     if value is None or (isinstance(value, float) and value != value):  # NaN
-        status = "null"
-        formatted = "null"
+        status = "insufficient_data"
+        formatted = "—"
     else:
         status = "ok"
-        formatted = f"{value:.2f}%"
+        # Форматирование по единице
+        if unit in ("ratio", "percent", "%"):
+            formatted = f"{value:.2%}"
+        elif unit in ("currency", "rub", "₽"):
+            formatted = f"{value:,.2f} ₽"
+        elif unit in ("times", "×", "x"):
+            formatted = f"{value:.2f}×"
+        elif unit in ("bps",):
+            formatted = f"{value:.0f} bps"
+        else:
+            formatted = f"{value:,.2f}"
+
     return {
-        "name": name,
+        "metric": name,
         "value": value,
-        "formatted_value": formatted,
-        "unit": "ratio",
+        "raw_value": value,
+        "formatted": formatted,
+        "unit": unit,
         "status": status,
-        "explanation": explanation,
+        "explanation": explanation or {"formula": "", "filters": [], "source_tables": [], "source_columns": [], "grain": "snapshot", "contract": ""},
+        "warnings": warnings or [],
+        "chart_path": None,
     }
 
 
@@ -471,9 +526,15 @@ def cmd_query(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(json_ready(result), ensure_ascii=False))
     else:
-        print(f"{result['name']}: {result['formatted_value']}")
-        if result.get("explanation"):
+        # Текстовый вывод: metric: formatted (unit)
+        unit = result.get("unit", "")
+        suffix = f" ({unit})" if unit else ""
+        print(f"{result['metric']}: {result['formatted']}{suffix}")
+        if result.get("explanation", {}).get("formula"):
             print(f"  формула: {result['explanation']['formula']}")
+        if result.get("warnings"):
+            for w in result["warnings"]:
+                print(f"  ⚠ {w}")
     return 0
 
 
