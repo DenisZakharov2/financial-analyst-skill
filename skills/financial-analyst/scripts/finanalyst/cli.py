@@ -13,6 +13,8 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
+
 from . import __version__
 from .audit import get_audit
 from .config import PipelineConfig, merge_configs
@@ -20,12 +22,14 @@ from .core import (
     DataLoadError,
     load_tables,
 )
+from .insurance import loss_ratio as insurance_loss_ratio
 from .metrics import (
     MetricError,
     finance_summary,
     portfolio_summary,
     unit_economics,
 )
+from .pension import portfolio_return as pension_period_return
 
 # Ре-экспорт из pipeline/ для обратной совместимости с тестами и внешним кодом
 from .pipeline import _Pipeline
@@ -38,12 +42,14 @@ from .pipeline.stages import (
     _stage_credit_risk,
     _stage_finance,
     _stage_funnel,
+    _stage_insurance,
     _stage_load,
     _stage_macro,
     _stage_macro_tables,
     _stage_memory_efficient,
     _stage_metrics,
     _stage_migration,
+    _stage_pension,
     _stage_plugins,
     _stage_portfolio,
     _stage_quality,
@@ -158,6 +164,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Дата отчётности (YYYY-MM-DD), по умолчанию сегодня")
     reg_group.add_argument("--reg-formats", default="json,xlsx", help="Форматы регуляторных отчётов через запятую")
 
+    # Страхование и НПФ (P3, российский рынок)
+    ins_group = parser.add_argument_group("Страхование и НПФ")
+    ins_group.add_argument("--insurance", action="store_true",
+                        help="Страховые метрики (Loss Ratio, Combined Ratio) из таблицы insurance_policies")
+    ins_group.add_argument("--pension", action="store_true",
+                        help="Метрики НПФ (доходность портфеля, коэффициент Шарпа) из таблицы pension_portfolio")
+
     # BI-интеграция
     bi_group = parser.add_argument_group("BI-интеграция")
     bi_group.add_argument("--bi-export", action="store_true",
@@ -241,7 +254,7 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Subcommands для агентов (P1-2: команда query) ---
     sub = parser.add_subparsers(dest="command")
     query_p = sub.add_parser("query", help="Точечный запрос метрики (для агентов)")
-    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac")
+    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac, loss_ratio, pension_return")
     query_p.add_argument("--data-dir", type=Path, required=True, help="Каталог с CSV/Excel")
     query_p.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
                          help="Фильтр KEY=VALUE (можно указать несколько раз)")
@@ -343,6 +356,8 @@ def run(args: argparse.Namespace) -> int:
     _stage_vintage(p)
     _stage_credit_risk(p)
     _stage_memory_efficient(p)
+    _stage_insurance(p)
+    _stage_pension(p)
     _stage_metrics(p)
     _stage_regulatory(p)
     _stage_bi_export(p)
@@ -393,6 +408,23 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
         val = result.get(m)
         expl = result.get("explanations", {}).get(m)
         return _wrap(m, val, expl)
+    if m in ("loss_ratio", "lossratio"):
+        policies = tables.get("insurance_policies")
+        result = insurance_loss_ratio(policies, tables.get("insurance_claims"))
+        if not result.get("available"):
+            return None
+        return _wrap("loss_ratio", result["value"] * 100, result["explanation"])
+    if m in ("pension_return", "portfolio_return"):
+        pension = tables.get("pension_portfolio")
+        if pension is None or "market_value" not in pension.columns:
+            return None
+        totals = pension.copy()
+        totals["market_value"] = pd.to_numeric(totals["market_value"], errors="coerce")
+        series = totals.groupby("period")["market_value"].sum().sort_index()
+        result = pension_period_return(series)
+        if not result.get("available"):
+            return None
+        return _wrap("period_return", result["value"] * 100, result["explanation"])
     return None
 
 

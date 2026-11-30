@@ -25,6 +25,7 @@ KNOWN_TABLES = frozenset({
     "clients", "products", "portfolio", "accounts", "sales", "applications",
     "funnel_events", "funnel", "transactions", "finance", "macro_deposits",
     "macro_loans", "macro_profit", "macro_securities", "macro_survey",
+    "insurance_policies", "insurance_claims", "pension_portfolio",
 })
 
 # Кодировки CSV в порядке убывания вероятности: выгрузка UTF-8 с BOM, потом

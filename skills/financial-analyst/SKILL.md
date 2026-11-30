@@ -1,7 +1,7 @@
 ---
 name: financial-analyst
 description: "Финансовый аналитик: портфель, PAR/NPL, P&L bridge, воронка/TAT, юнит-экономика (LTV), прогноз (Linear/ETS/ARX/SARIMAX), A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск (PD/LGD/EAD, Basel IRB), HTML-дашборд, плагины, сценарии, Streamlit, КоФ/НБКИ/Basel III, BI-экспорт, memory-efficient. YAML, PostgreSQL."
-version: 2.2.8
+version: 2.2.9
 author: Denis Zakharov (@DenisZakharov2), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -79,6 +79,8 @@ metadata:
    `--segment` (RFM + Risk и кластеры), `--ab-test` (оценка пилота),
    `--drivers` (PVM, сдвиг PAR, лаговые связи макропоказателей),
    `--credit-risk` (PD/LGD/EAD, Expected Loss, RWA по Basel IRB),
+   `--insurance` (Loss Ratio и Combined Ratio страховщика),
+   `--pension` (доходность портфеля НПФ и коэффициент Шарпа),
    `--cohort` (старт когорты и retention-кривые по возрасту в месяцах),
    `--plugins-dir` (пользовательские плагины метрик из внешних модулей),
    `--scenario-list standard` (сценарийный анализ: базовый, стресс, оптимистичный).
@@ -99,6 +101,11 @@ metadata:
 
 Рыночные: `macro_deposits`, `macro_loans`, `macro_profit`, `macro_securities`,
 `macro_survey`.
+
+Страхование и НПФ (только при `--insurance` / `--pension`): `insurance_policies`
+(`policy_id`, `premium`, `claim_amount`, `expense_amount`), `insurance_claims`
+(отдельная таблица убытков) и `pension_portfolio` (`period`, `asset_class`,
+`market_value`, `benchmark_return`).
 
 Полные схемы, типы и примеры — `references/data-dictionary.md`. Поддерживаются
 CSV, XLS, XLSX. Широкие листы Excel разбираются адаптером `cbr_survey`: в режиме

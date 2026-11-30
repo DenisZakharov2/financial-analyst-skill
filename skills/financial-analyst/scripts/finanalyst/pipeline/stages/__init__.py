@@ -8,6 +8,7 @@ from .comparison import _stage_comparison
 from .credit_risk import _stage_credit_risk
 from .finance import _stage_finance
 from .funnel import _stage_funnel
+from .insurance import _stage_insurance
 from .load import (
     _stage_load,
     _stage_load_files,
@@ -20,6 +21,7 @@ from .macro_tables import _stage_macro_tables
 from .memory_efficient import _stage_memory_efficient
 from .metrics import _stage_metrics
 from .migration import _stage_migration
+from .pension import _stage_pension
 from .plugins import _stage_plugins
 from .portfolio import _stage_portfolio
 from .quality import _stage_quality
@@ -38,6 +40,7 @@ __all__ = [
     "_stage_credit_risk",
     "_stage_finance",
     "_stage_funnel",
+    "_stage_insurance",
     "_stage_load",
     "_stage_load_files",
     "_stage_load_postgres",
@@ -48,6 +51,7 @@ __all__ = [
     "_stage_memory_efficient",
     "_stage_metrics",
     "_stage_migration",
+    "_stage_pension",
     "_stage_plugins",
     "_stage_portfolio",
     "_stage_quality",

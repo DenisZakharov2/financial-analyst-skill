@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.2.9 — 2026-11-30
+
+**P3 — Российский рынок: страховые метрики и НПФ**
+
+- `insurance.py`: `loss_ratio(policies, claims=None)` = sum(claim_amount) / sum(premium)
+  и `combined_ratio(loss_ratio, expense_ratio)`. Убытки берутся из отдельной
+  таблицы `insurance_claims`, если она есть, иначе из колонки `claim_amount`
+  полисов. Нет данных — честный отказ (`available: false`), а не нуль.
+- `pension.py`: `portfolio_return(values)` = (конец / начало) − 1 и
+  `sharpe_ratio(returns, risk_free, periods_per_year)` с аннуализацией.
+  Нулевая волатильность — отказ, а не деление на ноль.
+- Новые флаги CLI: `--insurance` и `--pension`. Стадии `pipeline/stages/insurance.py`
+  и `pipeline/stages/pension.py` добавляют разделы в отчёт и в `metrics.json`.
+- `core.py`: таблицы `insurance_policies`, `insurance_claims`, `pension_portfolio`
+  добавлены в белый список `KNOWN_TABLES` — иначе загрузчик молча их выбрасывал.
+- Команда `query` понимает метрики `loss_ratio` и `pension_return` (для агентов).
+- `references/data-dictionary.md`: разделы 15–16 с описанием новых таблиц.
+- Обратная совместимость: без флагов поведение не меняется; новых обязательных
+  полей и breaking changes в CLI/JSON нет.
+- Тесты: `tests/test_russian_market_p3.py` (чистые функции + сквозной прогон CLI).
+
 ## 2.2.8 — 2026-11-29
 
 **P2-2 — Доводка рефакторинга до зелёного CI**
