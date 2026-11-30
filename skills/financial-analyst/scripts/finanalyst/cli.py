@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import __version__
 from .audit import get_audit
 from .config import PipelineConfig, merge_configs
 from .core import (
@@ -60,6 +59,7 @@ from .pipeline.stages import (
     _stage_vintage,
 )
 from .pipeline.utils import (
+    _init_metrics_payload,
     json_ready,
 )
 from .visuals import (
@@ -309,21 +309,6 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
     return data_dir, out_dir, charts_dir, formats, chunksize, config
 
 
-def _init_metrics_payload(p: _Pipeline) -> None:
-    """Инициализирует metrics_payload: метаданные, качество и накопители разделов."""
-    assert p.quality is not None
-    p.metrics_payload = {
-        "meta": {
-            "version": __version__,
-            "data_dir": p.data_dir.name,
-            "adapter": p.args.adapter,
-            "generated_at": datetime.now().isoformat(timespec="seconds"),
-        },
-        "quality": p.quality.to_dict(),
-        "assumptions": p.assumptions,
-        "warnings": p.warnings,
-        "sections": {},
-    }
 def run(args: argparse.Namespace) -> int:
     """Конвейер отчёта: подготовка → загрузка → контроль качества → разделы → отчёты."""
     data_dir, out_dir, charts_dir, formats, chunksize, config = _prepare_dirs(args)
