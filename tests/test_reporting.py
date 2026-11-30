@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 import zipfile
@@ -150,31 +151,45 @@ def test_fmt_pct_formats_inf_as_dash():
 
 
 def test_report_uses_one_timestamp_across_all_formats(sample_dir, tmp_path):
-    """DOCX, PDF, PPTX, RTF и HTML показывают одну и ту же дату формирования."""
+    """DOCX, PDF, RTF и HTML показывают одну и ту же дату из ``meta.generated_at``."""
 
     main(["--data-dir", str(sample_dir), "--out", str(tmp_path),
           "--format", "docx,pdf,pptx,rtf,html", "--quiet"])
-    report_mtime = pd.Timestamp.now()
 
-    times = set()
+    # Источник истины — единый штамп в meta (его же печатает DOCX/PDF/RTF).
+    meta = json.loads((tmp_path / "metrics.json").read_text(encoding="utf-8"))["meta"]
+    expected_iso = meta["generated_at"]  # ISO: YYYY-MM-DDTHH:MM:SS
+
+    def as_label(iso: str) -> str:
+        date_part, time_part = iso.replace("Z", "").split("T")
+        year, month, day = date_part.split("-")
+        return f"{day}.{month}.{year} {time_part[:5]}"
+
+    want = as_label(expected_iso)
+    pattern = r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}"
+
+    per_format = {}
     docx = zipfile.ZipFile(tmp_path / "financial_analyst_report.docx")
-    times.update(re.findall(r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}",
-                            docx.read("word/document.xml").decode("utf-8")))
+    per_format["docx"] = set(re.findall(pattern, docx.read("word/document.xml").decode("utf-8")))
     docx.close()
 
     pdf_text = "".join(page.extract_text() for page in pypdf.PdfReader(
         tmp_path / "financial_analyst_report.pdf").pages)
-    times.update(re.findall(r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", pdf_text))
+    per_format["pdf"] = set(re.findall(pattern, pdf_text))
 
     rtf_text = (tmp_path / "financial_analyst_report.rtf").read_text(encoding="ascii", errors="replace")
-    times.update(re.findall(r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", rtf_text))
+    per_format["rtf"] = set(re.findall(pattern, rtf_text))
 
     html_text = (tmp_path / "report.html").read_text(encoding="utf-8")
-    times.update(re.findall(r"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", html_text))
+    per_format["html"] = set(re.findall(pattern, html_text))
 
-    # Всё формировалось в одну секунду: время одно и то же.
-    assert len(times) == 1, times
-    assert next(iter(times)) <= report_mtime.strftime("%d.%m.%Y %H:%M")
+    # В каждом формате ровно одна дата, и она равна meta.generated_at.
+    # HTML не должен брать datetime.now() — иначе при пересечении границы
+    # минуты штампы расходились внутри одного прогона.
+    for fmt, found in per_format.items():
+        assert found == {want}, f"{fmt}: {found} != {{{want!r}}} (meta={expected_iso})"
+
+    assert per_format["html"] == per_format["docx"] == {want}
 
 
 def test_pptx_table_row_limit(sample_dir, tmp_path):
