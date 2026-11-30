@@ -287,7 +287,7 @@ def test_streaming_chunksize_matches_regular(sample_dir, tmp_path, date_strings_
     # Потом стриминг с чанками
     out_stream = tmp_path / "streaming"
     assert main(["--data-dir", str(sample_dir), "--out", str(out_stream),
-                 "--format", "xlsx", "--quiet", "--chunksize", "50"]) == 0
+                 "--format", "xlsx", "--quiet", "--chunksize", "100"]) == 0
     stream_metrics = json.loads((out_stream / "metrics.json").read_text(encoding="utf-8"))
 
     # Сравниваем ключевые метрики (должны совпадать точно)

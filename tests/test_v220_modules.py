@@ -277,7 +277,7 @@ def test_streaming_pipeline_uses_funnel_events(sample_tables):
 @pytest.mark.skipif(sys.platform != "linux", reason="ProcessPool-путь проверяется на Linux")
 def test_streaming_pipeline_with_processes(sample_tables):
     result = run_streaming_pipeline(
-        SAMPLE, chunksize=50, n_workers=2, use_processes=True,
+        SAMPLE, chunksize=100, n_workers=2, use_processes=True,
         partition_by_time=False, enable_forecast=False,
     )
     assert result["base_aggregations"]["portfolio"]["total_rows"] == len(
@@ -295,7 +295,7 @@ def test_streaming_cli_writes_metrics_json(tmp_path):
     assert main([
         "--data-dir", str(SAMPLE), "--out", str(out),
         "--format", "xlsx", "--quiet",
-        "--streaming", "--chunksize", "50", "--mem-workers", "1",
+        "--streaming", "--chunksize", "100", "--mem-workers", "1",
     ]) == 0
 
     payload = json.loads((out / "metrics.json").read_text(encoding="utf-8"))

@@ -172,8 +172,63 @@ def get_state() -> AppState:
 # Вспомогательные функции
 # ============================================================
 
+MAX_UPLOAD_MB = 200
+"""Лимит размера одного загружаемого файла в UI, МБ."""
+
+MAX_TOTAL_UPLOAD_MB = 512
+"""Лимит суммарного размера всех загруженных файлов в UI, МБ."""
+
+ALLOWED_UPLOAD_SUFFIXES = (".csv", ".xlsx", ".parquet")
+"""Разрешённые расширения загружаемых файлов."""
+
+
+def validate_uploads(uploaded_files: list) -> list[str]:
+    """Проверить загруженные файлы: размер, расширение, имя без путей.
+
+    Возвращает список проблем (пустой список = всё в порядке). Вынесено
+    отдельной функцией, чтобы правило можно было проверить тестом без UI.
+    """
+    problems: list[str] = []
+    total_bytes = 0
+    for uploaded_file in uploaded_files:
+        name = str(getattr(uploaded_file, "name", ""))
+        size = int(getattr(uploaded_file, "size", 0) or 0)
+        total_bytes += size
+
+        if not name:
+            problems.append("Загружен файл без имени — пропущен.")
+            continue
+        if Path(name).name != name or name in {".", ".."}:
+            problems.append(f"{name}: имя файла содержит путь — так нельзя.")
+            continue
+        if Path(name).suffix.lower() not in ALLOWED_UPLOAD_SUFFIXES:
+            allowed = ", ".join(ALLOWED_UPLOAD_SUFFIXES)
+            problems.append(f"{name}: недопустимый формат (нужен один из {allowed}).")
+            continue
+        if size > MAX_UPLOAD_MB * 1024 * 1024:
+            size_mb = size / 1024 / 1024
+            problems.append(
+                f"{name}: {size_mb:.0f} МБ больше лимита {MAX_UPLOAD_MB} МБ на файл."
+            )
+
+    if total_bytes > MAX_TOTAL_UPLOAD_MB * 1024 * 1024:
+        total_mb = total_bytes / 1024 / 1024
+        problems.append(
+            f"Суммарный размер загрузки {total_mb:.0f} МБ больше лимита "
+            f"{MAX_TOTAL_UPLOAD_MB} МБ — загрузите данные частями."
+        )
+    return problems
+
+
 def save_uploaded_files(uploaded_files: list) -> Path:
-    """Сохранить загруженные файлы во временную директорию."""
+    """Сохранить загруженные файлы во временную директорию.
+
+    Перед записью проверяет размеры, форматы и имена файлов: отказ лучше,
+    чем молчаливо проглотить 2 ГБ или файл с путём в имени.
+    """
+    problems = validate_uploads(uploaded_files)
+    if problems:
+        raise ValueError("; ".join(problems))
     temp_dir = Path(tempfile.mkdtemp(prefix="finanalyst_"))
     for uploaded_file in uploaded_files:
         file_path = temp_dir / uploaded_file.name
@@ -418,11 +473,18 @@ def page_upload():
         "Перетащите файлы сюда или нажмите для выбора",
         type=["csv", "xlsx", "parquet"],
         accept_multiple_files=True,
-        help="Ожидаемые имена файлов: portfolio.csv, clients.csv, finance.csv, products.csv, funnel.csv, sales.csv",
+        help=(
+            "Ожидаемые имена файлов: portfolio.csv, clients.csv, finance.csv, "
+            f"products.csv, funnel.csv, sales.csv. Лимит: {MAX_UPLOAD_MB} МБ на файл, "
+            f"{MAX_TOTAL_UPLOAD_MB} МБ суммарно."
+        ),
     )
 
     if uploaded_files:
-        if st.button("💾 Сохранить и загрузить", type="primary"):
+        problems = validate_uploads(uploaded_files)
+        for problem in problems:
+            st.error(problem)
+        if st.button("💾 Сохранить и загрузить", type="primary", disabled=bool(problems)):
             with st.spinner("Сохранение файлов..."):
                 temp_dir = save_uploaded_files(uploaded_files)
                 state.data_dir = temp_dir

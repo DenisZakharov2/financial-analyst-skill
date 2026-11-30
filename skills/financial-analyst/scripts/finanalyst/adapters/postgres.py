@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterator
 
 import pandas as pd
@@ -40,7 +40,7 @@ class PostgresConfig:
     port: int = 5432
     database: str = ""
     user: str = ""
-    password: str = ""
+    password: str = field(default="", repr=False)
     schema: str = "public"
     chunksize: int | None = None
 

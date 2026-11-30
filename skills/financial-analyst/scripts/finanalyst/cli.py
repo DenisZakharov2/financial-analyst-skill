@@ -263,6 +263,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Границы chunksize: нижняя отсекает бессмысленные значения, верхняя — это
+# защита от чанка, который съест память (оценка ~1 КБ на строку).
+MIN_CHUNKSIZE = 100
+MAX_CHUNKSIZE = 2_000_000
+
+
+def _validate_chunksize(value: int | None, flag: str) -> None:
+    """Проверить границы chunksize. Отказ с понятным текстом вместо OOM."""
+    if value is None:
+        return
+    if value < MIN_CHUNKSIZE:
+        raise ValueError(
+            f"{flag}={value}: слишком мало, минимум {MIN_CHUNKSIZE} строк в чанке."
+        )
+    if value > MAX_CHUNKSIZE:
+        est_mb = value * 1000 / 1024 / 1024
+        raise ValueError(
+            f"{flag}={value}: слишком много, максимум {MAX_CHUNKSIZE} строк "
+            f"(оценка памяти на чанк ≈ {est_mb:.0f} МБ)."
+        )
+
+
 def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str], int | None, PipelineConfig]:
     """Готовит каталоги вывода: создаёт out и charts, удаляет устаревшие файлы.
 
@@ -305,6 +327,8 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
 
     # chunksize: приоритет CLI > config > None
     chunksize = args.chunksize if args.chunksize is not None else config.chunksize
+    _validate_chunksize(chunksize, "--chunksize")
+    _validate_chunksize(getattr(args, "pg_chunksize", None), "--pg-chunksize")
 
     return data_dir, out_dir, charts_dir, formats, chunksize, config
 
