@@ -25,6 +25,7 @@ class _Pipeline:
     tables: dict[str, pd.DataFrame] = field(default_factory=dict)
     pii_mode: str = "strict"
     chunksize: int | None = None
+    chart_formats: list[str] = field(default_factory=lambda: ["png", "svg"])
     notes: list[str] = field(default_factory=list)
     sections: list[tuple[str, pd.DataFrame, str]] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)

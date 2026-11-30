@@ -84,7 +84,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-dir", type=Path, default=None, help="Каталог с CSV/Excel (для source=files)")
     parser.add_argument("--out", type=Path, default=Path("./reports"), help="Каталог результатов")
     parser.add_argument("--format", default="docx,pdf,xlsx,pptx,rtf,html",
-                        help="Форматы через запятую: docx,pdf,xlsx,pptx,rtf,html")
+                            help="Форматы итогового отчёта через запятую: docx,pdf,xlsx,pptx,rtf,html")
+    parser.add_argument("--chart-formats", default="png,svg",
+                        help="Форматы графиков через запятую: png,svg (по умолчанию оба)")
     parser.add_argument("--adapter", choices=["auto", "client", "cbr"], default="auto",
                         help="Как читать данные (по умолчанию auto)")
     parser.add_argument("--indicator", default=None, help="Показатель для макро-разреза")
@@ -288,10 +290,10 @@ def _validate_chunksize(value: int | None, flag: str) -> None:
         )
 
 
-def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str], int | None, PipelineConfig]:
+def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str], list[str], int | None, PipelineConfig]:
     """Готовит каталоги вывода: создаёт out и charts, удаляет устаревшие файлы.
 
-    Возвращает: data_dir, out_dir, charts_dir, formats, chunksize, merged_config
+    Возвращает: data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, merged_config
     """
     # Загружаем YAML-конфиг если указан
     yaml_config = None
@@ -319,6 +321,7 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
 
     out_dir: Path = args.out
     formats = [item.strip().lower() for item in args.format.split(",") if item.strip()]
+    chart_formats = [item.strip().lower() for item in args.chart_formats.split(",") if item.strip()]
     out_dir.mkdir(parents=True, exist_ok=True)
     charts_dir = out_dir / "charts"
     charts_dir.mkdir(exist_ok=True)
@@ -333,14 +336,15 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
     _validate_chunksize(chunksize, "--chunksize")
     _validate_chunksize(getattr(args, "pg_chunksize", None), "--pg-chunksize")
 
-    return data_dir, out_dir, charts_dir, formats, chunksize, config
+    return data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, config
 
 
 def run(args: argparse.Namespace) -> int:
     """Конвейер отчёта: подготовка → загрузка → контроль качества → разделы → отчёты."""
-    data_dir, out_dir, charts_dir, formats, chunksize, config = _prepare_dirs(args)
+    data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, config = _prepare_dirs(args)
     p = _Pipeline(args=args, data_dir=data_dir, out_dir=out_dir,
-                  charts_dir=charts_dir, formats=formats, config=config, chunksize=chunksize)
+                  charts_dir=charts_dir, formats=formats, config=config, chunksize=chunksize,
+                  chart_formats=chart_formats)
     # P1-3: audit log
     audit = get_audit(out_dir)
     audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir))

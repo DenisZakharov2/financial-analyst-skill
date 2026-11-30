@@ -54,6 +54,9 @@ class RegulatoryConfig:
     basel_tier1_ratio_min: float = 0.085  # 8.5% включая буфер
     basel_total_capital_ratio_min: float = 0.105  # 10.5%
 
+    # Регуляторный маппинг (заполняется автоматически из таблицы regulatory_mapping)
+    regulatory_mapping: dict[str, dict] = field(default_factory=dict)
+
 
 # ============================================================
 # Вспомогательные функции форматирования
@@ -580,7 +583,7 @@ def generate_regulatory_reports(
     """Генерация пакета регуляторных отчётов.
 
     Args:
-        tables: Словарь таблиц (portfolio, clients, finance, products, ...)
+        tables: Словарь таблиц (portfolio, clients, finance, products, regulatory_mapping, ...)
         config: Конфигурация регуляторных отчётов
         include: Список отчётов для генерации (по умолчанию все)
             Доступно: "cof_101", "cof_102", "nbki", "basel_pillar3"
@@ -593,6 +596,24 @@ def generate_regulatory_reports(
 
     if include is None:
         include = ["cof_101", "cof_102", "nbki", "basel_pillar3"]
+
+    # Загружаем regulatory_mapping если есть
+    regulatory_mapping = tables.get("regulatory_mapping", pd.DataFrame())
+    if not regulatory_mapping.empty:
+        # Индексируем для быстрого поиска
+        mapping_by_internal = {}
+        for _, row in regulatory_mapping.iterrows():
+            internal_code = str(row.get("internal_code", "")).strip()
+            if internal_code:
+                mapping_by_internal[internal_code] = {
+                    "cb_code": str(row.get("cb_code", "")).strip() or None,
+                    "nbki_code": str(row.get("nbki_code", "")).strip() or None,
+                    "mapping_type": str(row.get("mapping_type", "")).strip(),
+                }
+        # Сохраняем в конфиг для использования генераторами
+        config.regulatory_mapping = mapping_by_internal
+    else:
+        config.regulatory_mapping = {}
 
     # Считаем кредитный риск один раз для всех отчётов
     portfolio = tables.get("portfolio", pd.DataFrame())
@@ -621,6 +642,7 @@ def generate_regulatory_reports(
         "reporting_date": config.reporting_date.isoformat(),
         "org_name": config.org_name,
         "included_reports": include,
+        "regulatory_mapping_used": bool(config.regulatory_mapping),
     }
 
     return results

@@ -219,6 +219,7 @@ def _init_metrics_payload(p) -> None:
     p.metrics_payload = {
         "meta": {
             "version": __version__,
+            "schema_version": "2.3.0",
             "data_dir": p.data_dir.name,
             "adapter": p.args.adapter,
             "generated_at": datetime.now().isoformat(timespec="seconds"),

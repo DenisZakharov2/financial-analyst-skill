@@ -21,6 +21,7 @@ def chart_waterfall(
     out_path: str | None = None,
     theme: str = "banking_light",
     currency: str = "млн ₽",
+    chart_formats: list[str] | None = None,
 ) -> plt.Figure:
     """Waterfall-график (каскадный диаграмма).
 
@@ -83,7 +84,7 @@ def chart_waterfall(
     ax.axhline(0, color="#BFC9CA", linewidth=0.8)
 
     if out_path:
-        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme)
+        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
     return fig
 
 
@@ -94,6 +95,7 @@ def chart_migration_matrix(
     source: str = "portfolio",
     out_path: str | None = None,
     theme: str = "banking_light",
+    chart_formats: list[str] | None = None,
 ) -> plt.Figure:
     """Тепловая карта матрицы миграции PAR-бакетов.
 
@@ -123,7 +125,7 @@ def chart_migration_matrix(
     ax.set_title(title)
 
     if out_path:
-        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme)
+        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
     return fig
 
 
@@ -134,6 +136,7 @@ def chart_vintage_curves(
     source: str = "portfolio",
     out_path: str | None = None,
     theme: str = "banking_light",
+    chart_formats: list[str] | None = None,
 ) -> plt.Figure:
     """Кривые дефолта по поколениям выдач (винтажам).
 
@@ -153,5 +156,5 @@ def chart_vintage_curves(
     ax.set_ylim(bottom=0)
 
     if out_path:
-        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme)
+        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
     return fig

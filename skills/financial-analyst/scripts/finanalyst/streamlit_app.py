@@ -373,7 +373,7 @@ def run_pipeline_with_progress(state: AppState, config: dict) -> int:
         ]
 
         # Создаём pipeline object
-        data_dir, out_dir, charts_dir, formats, chunksize, pipe_config = _prepare_dirs(args)
+        data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, pipe_config = _prepare_dirs(args)
         state.charts_dir = charts_dir
         state.out_dir = out_dir
 
