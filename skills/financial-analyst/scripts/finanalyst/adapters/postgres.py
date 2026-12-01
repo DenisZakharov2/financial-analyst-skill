@@ -19,7 +19,7 @@ from sqlalchemy.engine import Engine
 
 from ..core import KNOWN_TABLES, DataLoadError
 
-_SCHEMA_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_-]{0,62}$")
+_SCHEMA_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
 
 
 def _validate_schema(schema: str) -> str:
@@ -106,7 +106,7 @@ def load_tables_postgres(
     with engine.connect() as conn:
         # Проверяем схему (валидирована regex — только безопасные символы)
         schema = _validate_schema(config.schema)
-        conn.execute(text(f'SET search_path TO "{schema}"'))
+        conn.execute(text("SET search_path TO :schema"), {"schema": schema})
 
         # Получаем список таблиц в схеме
         result = conn.execute(
@@ -160,7 +160,7 @@ def load_tables_postgres_streaming(
 
     with engine.connect() as conn:
         schema = _validate_schema(config.schema)
-        conn.execute(text(f'SET search_path TO "{schema}"'))
+        conn.execute(text("SET search_path TO :schema"), {"schema": schema})
 
         # Проверяем существующие таблицы
         result = conn.execute(

@@ -41,7 +41,7 @@ def _stage_macro_tables(p: _Pipeline) -> None:
         _safe_chart(p, f"{title}: динамика", f"Ошибка построения графика {title}",
                     lambda key=key, totals=totals, value_col=value_col, title=title:
                     chart_series(totals, value_col, "period_start",
-                                 p.charts_dir / f"{key}.png", title=f"{title}: динамика"))
+                                 p.charts_dir / f"{key}.png", title=f"{title}: динамика", chart_formats=p.chart_formats))
         p.headline.append(headline_row(f"{title} (последнее)", totals[value_col].iloc[-1],
                                      "млн руб.", key))
         p.metrics_payload["sections"][key] = {

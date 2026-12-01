@@ -62,10 +62,10 @@ def _stage_macro(p: _Pipeline) -> None:
                                  "п.", f"macro_survey, {industry}"))
     _safe_chart(p, "Динамика по отрасли", "Ошибка построения графика макро-динамики",
                 lambda: chart_series(series, "value", "period_start", p.charts_dir / "macro.png",
-                                     label=industry))
+                                     label=industry, chart_formats=p.chart_formats))
     if not anomalies.empty:
         _safe_chart(p, "Аномалии по отрасли", "Ошибка построения графика аномалий",
-                    lambda: chart_anomalies(anomalies, p.charts_dir / "anomalies.png", label=industry))
+                    lambda: chart_anomalies(anomalies, p.charts_dir / "anomalies.png", label=industry, chart_formats=p.chart_formats))
 
     forecast = _run_forecast(series, p.args)
     p.metrics_payload["sections"]["forecast"] = forecast
@@ -87,7 +87,7 @@ def _stage_macro(p: _Pipeline) -> None:
                           f"MAPE: {forecast['mape_pct'] if forecast['mape_pct'] is not None else '— (все факты в бэктесте = 0)'} %")
         p.sections.append(("Прогноз: значения", frame, model_note))
         _safe_chart(p, "Прогноз по сценариям", "Ошибка построения графика прогноза",
-                    lambda: chart_forecast(forecast, p.charts_dir / "forecast.png"))
+                    lambda: chart_forecast(forecast, p.charts_dir / "forecast.png", chart_formats=p.chart_formats))
 
     # Корреляции показателей внутри отрасли: перестановочный p-value не даёт
     # принять случайную связь за вывод, число проверенных пар фиксируется.
@@ -106,7 +106,7 @@ def _stage_macro(p: _Pipeline) -> None:
             "pairs": records(correlation["pairs"]),
         }
         _safe_chart(p, "Корреляционная матрица", "Ошибка построения графика корреляций",
-                    lambda: chart_correlation(correlation["matrix"], p.charts_dir / "correlation.png"))
+                    lambda: chart_correlation(correlation["matrix"], p.charts_dir / "correlation.png", chart_formats=p.chart_formats))
 
     if "html" in p.formats:
         build_dashboard(survey, indicator, p.out_dir / "dashboard.html",

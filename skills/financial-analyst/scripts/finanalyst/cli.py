@@ -33,8 +33,12 @@ from .pension import allocation_drift as pension_allocation_drift
 from .pension import portfolio_return as pension_period_return
 from .pension import tracking_error as pension_tracking_error
 
-# Ре-экспорт из pipeline/ для обратной совместимости с тестами и внешним кодом
-from .pipeline import _Pipeline
+from .pipeline import (
+    _Pipeline,
+    StageContext,
+    StageResult,
+    run_pipeline,
+)
 from .pipeline.stages import (
     _stage_ab_report,
     _stage_ab_test,
@@ -258,6 +262,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Высота графика в дюймах (перезаписывает YAML config.visuals.chart_height_inches)")
     parser.add_argument("--quiet", action="store_true")
 
+    # Pipeline v2 flag (Sprint 5)
+    parser.add_argument("--use-pipeline-v2", action="store_true",
+                        help="Использовать новый конвейер v2 (StageContext/StageResult) вместо старого _Pipeline")
+
     # PostgreSQL параметры
     pg_group = parser.add_argument_group("PostgreSQL connection")
     pg_group.add_argument("--pg-host", default=None, help="Хост PostgreSQL")
@@ -352,14 +360,46 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
 
 
 def run(args: argparse.Namespace) -> int:
-    """Конвейер отчёта: подготовка → загрузка → контроль качества → разделы → отчёты."""
+    """Конвейер отчёта: подготовка → загрузка → контроль качества → разделы → отчёты.
+
+    Поддерживает два режима:
+    - Старый (по умолчанию): последовательный вызов _stage_* функций через _Pipeline
+    - Новый (--use-pipeline-v2): декларативный конвейер через StageContext/StageResult
+    """
     data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, config = _prepare_dirs(args)
+
+    # P1-3: audit log
+    audit = get_audit(out_dir)
+    audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir),
+              pipeline_version="v2" if args.use_pipeline_v2 else "v1")
+
+    if args.use_pipeline_v2:
+        # --- Новый путь v2 ---
+        from .pipeline import run_pipeline, StageContext
+
+        ctx = StageContext(
+            tables={},
+            config=config,
+            out_dir=out_dir,
+            charts_dir=charts_dir,
+            audit=audit,
+        )
+        # Сохраняем args в конфиге для доступа в адаптерах
+        config.cli_args = args
+        # Визуализация: применить тему/DPI/палитру из конфига
+        # Для v2 применяем к контексту через общий механизм позже
+        # Запускаем новый конвейер
+        run_pipeline(ctx)
+
+        # Финальный аудит
+        audit.log("run_end", status="ok")
+        audit.close()
+        return 0
+
+    # --- Старый путь v1 (полная обратная совместимость) ---
     p = _Pipeline(args=args, data_dir=data_dir, out_dir=out_dir,
                   charts_dir=charts_dir, formats=formats, config=config, chunksize=chunksize,
                   chart_formats=chart_formats)
-    # P1-3: audit log
-    audit = get_audit(out_dir)
-    audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir))
     # Визуализация: применить тему/DPI/палитру из конфига
     apply_visuals_config(p)
     _stage_load(p)
@@ -535,7 +575,11 @@ def cmd_query(args: argparse.Namespace) -> int:
         print("--data-dir обязателен для команды query", file=sys.stderr)
         return 2
 
-    tables = load_tables(args.data_dir)
+    try:
+        tables = load_tables(args.data_dir)
+    except FileNotFoundError as exc:
+        print(f"Ошибка данных: {exc}", file=sys.stderr)
+        return 2
     result = _compute_single_metric(args.metric, tables)
     if result is None:
         print(f"Неизвестная метрика или нет данных: {args.metric}", file=sys.stderr)

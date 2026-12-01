@@ -312,9 +312,18 @@ def test_validate_schema_rejects_injection():
 
 
 def test_validate_schema_allows_hyphen():
-    """Схемы с дефисом (cli-schema, yaml-schema) должны проходить."""
+    """Дефис в имени схемы больше не разрешается (только буквы, цифры, подчёркивание).
+    Схемы с дефисом теперь должны вызывать ValueError — см. _SCHEMA_RE в postgres.py."""
     from finanalyst.adapters.postgres import _validate_schema
 
-    for good in ["cli-schema", "yaml-schema", "public", "my_schema", "schema_123"]:
+    for good in ["public", "my_schema", "schema_123"]:
         assert _validate_schema(good) == good
+
+    for bad in ["cli-schema", "yaml-schema", "my-schema"]:
+        try:
+            _validate_schema(bad)
+        except ValueError:
+            continue
+        else:
+            raise AssertionError(f"Схема с дефисом {bad!r} должна быть отклонена")
 

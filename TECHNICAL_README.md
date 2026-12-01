@@ -30,9 +30,11 @@ skills/financial-analyst/
 │       │   ├── __init__.py       # portfolio, finance, funnel, unit econ
 │       │   └── explain.py        # хелпер explanation блоков
 │       ├── pipeline/             # стадии пайплайна (22 файла)
-│       │   ├── pipeline.py       # _Pipeline state
+│       │   ├── pipeline.py       # _Pipeline state (v1, legacy)
+│       │   ├── context.py        # StageContext, StageResult (v2)
+│       │   ├── orchestrator.py   # STAGES, run_pipeline (v2)
 │       │   ├── utils.py          # хелперы
-│       │   └── stages/           # _stage_* по одному на домен
+│       │   └── stages/           # _stage_* (v1) + run_* адаптеры (v2)
 │       ├── plugins.py            # реестр плагинов, валидация
 │       ├── plugin_loader.py      # загрузка, таймауты, предупреждения
 │       ├── pii.py                # обнаружение/псевдонимизация ПДн
@@ -51,6 +53,38 @@ skills/financial-analyst/
 
 ---
 
+### Pipeline v2 (Sprint 5)
+
+Начиная с версии 2.3.0, доступен новый декларативный конвейер v2, активируемый флагом `--use-pipeline-v2`.
+
+**Ключевые компоненты v2:**
+
+| Файл | Назначение |
+|------|------------|
+| `pipeline/context.py` | `StageContext` (вход), `StageResult` (выход) — типизированные dataclasses |
+| `pipeline/orchestrator.py` | `STAGES` — декларативный список стадий, `run_pipeline()` — оркестратор |
+| `pipeline/stages/v2_adapters.py` | Адаптеры `run_*`, оборачивающие старые `_stage_*` под новый протокол |
+| `pipeline/stages/*.py` | Нативные v2 реализации (pilot: `run_portfolio`, `run_funnel`) |
+
+**Протокол стадии v2:**
+```python
+def run_stage(ctx: StageContext) -> StageResult:
+    ...
+```
+
+**StageContext** — неизменяемый контекст: `tables`, `config`, `out_dir`, `charts_dir`, `audit`, `metrics_payload`, `quality`, `headline`, `charts`, `sections`, `warnings`, `assumptions`.
+
+**StageResult** — результат стадии: `name`, `data` (dict/DataFrame для `metrics_payload`), `headline`, `charts`, `warnings`.
+
+**Запуск v2:**
+```bash
+financial-analyst --data-dir ./data --out ./out --use-pipeline-v2
+```
+
+**Обратная совместимость:** Старый путь (v1) остаётся по умолчанию, полная совместимость CLI, `metrics.json`, кодов возврата. Оба пути производят битово идентичный `metrics.json`.
+
+---
+
 ## CLI Reference
 
 ### Основная команда
@@ -64,7 +98,7 @@ financial-analyst [OPTIONS] --data-dir PATH --out PATH
 | Группа | Ключевые флаги |
 |--------|----------------|
 | **Источник** | `--source {files,postgres}`, `--pg-*`, `--chunksize` |
-| **Пайплайн** | `--forecast-model`, `--ab-test`, `--segment`, `--drivers`, `--credit-risk`, `--scenario-list`, `--config` |
+| **Пайплайн** | `--forecast-model`, `--ab-test`, `--segment`, `--drivers`, `--credit-risk`, `--scenario-list`, `--config`, `--use-pipeline-v2` |
 | **Регуляторка** | `--regulatory`, `--reg-reports`, `--org-*`, `--reporting-date`, `--reg-formats` |
 | **BI/Export** | `--bi-export`, `--bi-formats`, `--bi-output-dir`, `--bi-partition-by`, `--dwh`, `--ch-*`, `--dwh-pg-*`, `--bq-*` |
 | **Streaming** | `--streaming`, `--chunksize`, `--mem-workers`, `--mem-processes`, `--partition-by-time`, `--partition-by-product`, `--time-freq`, `--skip-heavy-metrics`, `--max-rows-full` |

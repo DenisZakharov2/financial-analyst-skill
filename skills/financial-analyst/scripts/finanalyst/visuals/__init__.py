@@ -17,6 +17,7 @@ import pandas as pd
 from ..metrics import robust_z
 from .themes import THEMES
 from .themes import get_palette as get_theme_palette
+from .export import save_presentation_chart
 
 
 def get_visuals_config(p) -> dict:
@@ -164,7 +165,7 @@ def managed_figure(*args, **kwargs):
         plt.close(fig)
 
 
-def chart_portfolio(rows: pd.DataFrame, path: Path) -> Path | None:
+def chart_portfolio(rows: pd.DataFrame, path: Path, chart_formats: list[str] | None = None) -> Path | None:
     if rows is None or rows.empty or "total_balance" not in rows:
         _empty(path)
         return None
@@ -184,11 +185,19 @@ def chart_portfolio(rows: pd.DataFrame, path: Path) -> Path | None:
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
         fig.tight_layout()
-        fig.savefig(path, dpi=150)
+
+    # Use save_presentation_chart for multi-format export (PNG + SVG)
+    save_presentation_chart(
+        fig,
+        path.with_suffix(""),  # path without extension
+        title=CHART_TITLES["portfolio"],
+        source="portfolio",
+        formats=chart_formats or ["png", "svg"],
+    )
     return path
 
 
-def chart_funnel(rows: pd.DataFrame, path: Path) -> Path | None:
+def chart_funnel(rows: pd.DataFrame, path: Path, chart_formats: list[str] | None = None) -> Path | None:
     if rows is None or rows.empty:
         _empty(path)
         return None
@@ -210,12 +219,20 @@ def chart_funnel(rows: pd.DataFrame, path: Path) -> Path | None:
             fig.tight_layout()
         except RecursionError:
             pass
-        fig.savefig(path, dpi=150)
+
+    save_presentation_chart(
+        fig,
+        path.with_suffix(""),
+        title=CHART_TITLES["funnel"],
+        source="funnel",
+        formats=chart_formats or ["png", "svg"],
+    )
     return path
 
 
 def chart_series(df: pd.DataFrame, value_col: str, period_col: str, path: Path,
-                 title: str = CHART_TITLES["macro"], label: str = "") -> Path | None:
+                 title: str = CHART_TITLES["macro"], label: str = "",
+                 chart_formats: list[str] | None = None) -> Path | None:
     if df is None or df.empty or value_col not in df:
         _empty(path)
         return None
@@ -241,11 +258,20 @@ def chart_series(df: pd.DataFrame, value_col: str, period_col: str, path: Path,
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
         fig.tight_layout()
-        fig.savefig(path, dpi=150)
+
+    save_presentation_chart(
+        fig,
+        path.with_suffix(""),
+        title=title,
+        subtitle=label or None,
+        source="macro",
+        formats=chart_formats or ["png", "svg"],
+    )
     return path
 
 
-def chart_anomalies(anomalies: pd.DataFrame, path: Path, label: str = "") -> Path | None:
+def chart_anomalies(anomalies: pd.DataFrame, path: Path, label: str = "",
+                    chart_formats: list[str] | None = None) -> Path | None:
     if anomalies is None or anomalies.empty or "_z" not in anomalies:
         _empty(path)
         return None
@@ -267,11 +293,19 @@ def chart_anomalies(anomalies: pd.DataFrame, path: Path, label: str = "") -> Pat
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
         fig.tight_layout()
-        fig.savefig(path, dpi=150)
+
+    save_presentation_chart(
+        fig,
+        path.with_suffix(""),
+        title=CHART_TITLES["anomalies"],
+        subtitle=label or None,
+        source="macro",
+        formats=chart_formats or ["png", "svg"],
+    )
     return path
 
 
-def chart_forecast(forecast: dict, path: Path) -> Path | None:
+def chart_forecast(forecast: dict, path: Path, chart_formats: list[str] | None = None) -> Path | None:
     if not forecast or not forecast.get("available"):
         _empty(path)
         return None
@@ -296,11 +330,18 @@ def chart_forecast(forecast: dict, path: Path) -> Path | None:
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
         fig.tight_layout()
-        fig.savefig(path, dpi=150)
+
+    save_presentation_chart(
+        fig,
+        path.with_suffix(""),
+        title=CHART_TITLES["forecast"],
+        source="forecast",
+        formats=chart_formats or ["png", "svg"],
+    )
     return path
 
 
-def chart_correlation(corr: pd.DataFrame, path: Path) -> Path | None:
+def chart_correlation(corr: pd.DataFrame, path: Path, chart_formats: list[str] | None = None) -> Path | None:
     if corr is None or corr.empty or len(corr) < 2:
         _empty(path)
         return None
@@ -321,7 +362,14 @@ def chart_correlation(corr: pd.DataFrame, path: Path) -> Path | None:
             fig.tight_layout()
         except RecursionError:
             pass
-        fig.savefig(path, dpi=150)
+
+    save_presentation_chart(
+        fig,
+        path.with_suffix(""),
+        title=CHART_TITLES["correlation"],
+        source="macro",
+        formats=chart_formats or ["png", "svg"],
+    )
     return path
 
 

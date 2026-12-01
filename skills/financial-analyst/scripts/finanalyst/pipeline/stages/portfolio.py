@@ -28,4 +28,4 @@ def _stage_portfolio(p: _Pipeline) -> None:
         p.headline.append(headline_row("PAR 30", result["totals"]["par30_pct"], "%",
                                      "portfolio.dpd"))
     _safe_chart(p, "Портфель по типам продуктов", "Ошибка построения графика портфеля",
-                lambda: chart_portfolio(frame, p.charts_dir / "portfolio.png"))
+                lambda: chart_portfolio(frame, p.charts_dir / "portfolio.png", p.chart_formats))

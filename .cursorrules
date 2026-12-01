@@ -1,0 +1,78 @@
+# Financial Analyst Skill — Cursor Integration
+
+This file provides context for **Cursor** when working with the Financial Analyst Skill.
+
+## Project Overview
+
+**Financial Analyst Skill** — local, deterministic computational engine for financial analysis. Designed for coding agents: stable JSON output, traceable numbers, presentation-ready charts.
+
+## CLI Commands
+
+```bash
+# Full analysis
+financial-analyst --data-dir ./data --out ./reports --strict --format docx,pdf,xlsx,html --chart-formats png,svg
+
+# Single metric query (for agents)
+financial-analyst query --metric par_30 --data-dir ./data --json
+financial-analyst query --metric ltv_cac --data-dir ./data --filter "product_type=consumer" --json
+```
+
+## JSON Output (Stable Contract)
+
+```json
+{
+  "metric": "par_30",
+  "value": 0.092,
+  "raw_value": 0.092,
+  "formatted": "9.20%",
+  "unit": "ratio",
+  "status": "ok",
+  "explanation": {
+    "formula": "sum(balance where dpd >= 30) / sum(balance)",
+    "numerator": 156120.5,
+    "denominator": 16969410.19,
+    "filters": ["dpd >= 30"],
+    "source_tables": ["portfolio"],
+    "source_columns": ["balance", "dpd"],
+    "grain": "snapshot",
+    "contract": "references/metric-contracts.md#par-30"
+  },
+  "warnings": [],
+  "chart_path": null
+}
+```
+
+## Exit Codes
+- `0` — success
+- `2` — data/config error
+- `1` — unexpected error
+
+## Key Files for Agents
+- `metrics.json` — all metrics with `explanation` blocks
+- `metrics.csv` — flat verification
+- `audit.jsonl` — execution trace
+- `charts/*.png`, `charts/*.svg` — 300 DPI, banking theme
+
+## Input Data Schema
+CSV/Excel files in `--data-dir`:
+- `portfolio` — `account_id`, `client_id`, `balance`, `dpd`, `product_type`
+- `clients` — `client_id`, `age`, `region`, `segment`
+- `products` — `product_code`, `product_name`, `product_type`
+- `sales` / `funnel_events` — `application_id`, `stage`, `event_date`
+- `finance` — `period`, `product_code`, `revenue`, `direct_costs`
+- `macro_*` — market statistics
+
+## Russian Market
+- `--insurance` — Loss Ratio, Combined Ratio, Frequency, Severity
+- `--pension` — Return, Sharpe, Tracking Error, Allocation Drift
+- `--regulatory` — CoF 101/102, NBKI, Basel Pillar 3
+
+## PII Safety
+- `--pii-mode=strict` (default) — blocks on PII
+- `--pii-mode=redact` — drops PII columns, HMAC-pseudonymizes keys (needs `FINANALYST_PII_KEY`)
+- Financial amounts never modified
+
+## Quality
+- No silent NaN — `null` with reason
+- `schema_version: "2.3.0"` in metrics.json
+- Metric contracts in `references/metric-contracts.md`

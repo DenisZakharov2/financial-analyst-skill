@@ -307,12 +307,38 @@ def funnel_summary(events: pd.DataFrame, stage_column: str = "stage") -> dict:
 
     result = pd.DataFrame(rows)
     biggest_loss = result.dropna(subset=["lost"]).sort_values("lost", ascending=False).head(1)
+    last_stage = STAGE_ORDER[-1]
+    final_reached = reached[last_stage]
+    conversion = round(final_reached / base * 100, 2) if base else None
+    biggest_loss_row = biggest_loss.iloc[0] if not biggest_loss.empty else None
     return {
         "rows": result,
         "entity": entity_name,
         "entities": int(rank.size),
         "assumption": assumption,
-        "biggest_loss_stage": biggest_loss["stage"].iloc[0] if not biggest_loss.empty else None,
+        "biggest_loss_stage": biggest_loss_row["stage"] if biggest_loss_row is not None else None,
+        "explanations": {
+            "funnel_conversion": build_explanation(
+                f"дошедших до этапа «{last_stage}» / базы (этап «{STAGE_ORDER[0]}») * 100",
+                numerator=final_reached,
+                denominator=base,
+                filters=[f"этап >= «{STAGE_ORDER[0]}»", f"этап <= «{last_stage}»"],
+                source_tables=["funnel_events", "sales"],
+                source_columns=["stage", "application_id", "client_id"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#funnel-conversion",
+            ),
+            "biggest_loss": build_explanation(
+                "потеря на этапе = предыдущий этап - текущий этап",
+                numerator=int(biggest_loss_row["lost"]) if biggest_loss_row is not None else None,
+                denominator=base,
+                filters=[f"максимальная потеря на этапе «{biggest_loss_row['stage']}»" if biggest_loss_row is not None else None],
+                source_tables=["funnel_events", "sales"],
+                source_columns=["stage", "application_id", "client_id"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#funnel-loss",
+            ),
+        },
     }
 
 
@@ -374,7 +400,34 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
         "margin_ratio": (gross / revenue) if revenue else None,
         "marketing_cost": float(col("marketing_cost").sum()) if "marketing_cost" in df.columns else None,
         "excluded_total_rows": excluded,
+        "explanations": {},
     }
+
+    totals["explanations"]["revenue"] = build_explanation(
+        "sum(interest_income + fee_income + premium)",
+        numerator=revenue,
+        source_tables=["finance"],
+        source_columns=["interest_income", "fee_income", "premium"],
+        grain="snapshot",
+        contract="references/metric-contracts.md#revenue",
+    )
+    totals["explanations"]["margin_pct"] = build_explanation(
+        "(revenue - direct_costs) / revenue * 100",
+        numerator=gross,
+        denominator=revenue,
+        source_tables=["finance"],
+        source_columns=["interest_income", "fee_income", "premium", "funding_cost", "reserve_expense"],
+        grain="snapshot",
+        contract="references/metric-contracts.md#margin",
+    )
+    totals["explanations"]["contribution"] = build_explanation(
+        "gross_margin - opex",
+        numerator=float(df["contribution"].sum()),
+        source_tables=["finance"],
+        source_columns=["interest_income", "fee_income", "premium", "funding_cost", "reserve_expense", "opex"],
+        grain="snapshot",
+        contract="references/metric-contracts.md#contribution",
+    )
 
     if portfolio is not None and "balance" in portfolio.columns:
         clean_port, _ = drop_total_rows(portfolio, group=())
@@ -396,7 +449,7 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
             funding = float(col("funding_cost").sum())
             totals["nim_pct"] = round((interest - funding) / months / avg_assets * 100 * 12, 2)
             totals["nim_months"] = months
-            totals["explanations"] = {"nim": build_explanation(
+            totals["explanations"]["nim"] = build_explanation(
                 "(interest_income - funding_cost) / months / avg_assets * 100 * 12",
                 numerator=interest - funding,
                 denominator=months * avg_assets / 12 * 100,
@@ -404,7 +457,7 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
                 source_columns=["interest_income", "funding_cost", "balance"],
                 grain="snapshot",
                 contract="references/metric-contracts.md#nim",
-            )}  # type: ignore[assignment]
+            )  # type: ignore[assignment]
     return {"rows": rows, "totals": totals}
 
 
@@ -545,6 +598,33 @@ def unit_economics(
                 source_columns=["interest_income", "fee_income", "premium"],
                 grain="snapshot",
                 contract="references/metric-contracts.md#ltv",
+            ),
+            "ltv_net": build_explanation(
+                "ltv_gross - cac",
+                numerator=ltv_gross,
+                denominator=cac,
+                source_tables=["finance"],
+                source_columns=["interest_income", "fee_income", "premium", "marketing_cost"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#ltv",
+            ),
+            "ltv_cac": build_explanation(
+                "ltv_gross / cac",
+                numerator=ltv_gross,
+                denominator=cac,
+                source_tables=["finance"],
+                source_columns=["interest_income", "fee_income", "premium", "marketing_cost"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#ltv-cac",
+            ),
+            "payback_months": build_explanation(
+                "cac / (arpu * margin_ratio)",
+                numerator=cac,
+                denominator=(arpu * margin_ratio) if arpu is not None and margin_ratio else None,
+                source_tables=["finance"],
+                source_columns=["marketing_cost", "interest_income", "fee_income", "premium"],
+                grain="snapshot",
+                contract="references/metric-contracts.md#payback",
             ),
         },
     }

@@ -19,3 +19,5 @@ Thumbs.db
 .idea/
 .vscode/
 test_reports/
+test_out_v1/
+test_out_v2/
