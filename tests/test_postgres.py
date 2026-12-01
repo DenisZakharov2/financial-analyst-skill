@@ -192,7 +192,7 @@ def test_get_postgres_config_priority(pg_config):
         "pg_database": "cli-db",
         "pg_user": "cli-user",
         "pg_password": "cli-pass",
-        "pg_schema": "cli-schema",
+        "pg_schema": "cli_schema",
         "pg_chunksize": 9999,
     }
     yaml_config = {
@@ -201,7 +201,7 @@ def test_get_postgres_config_priority(pg_config):
         "database": "yaml-db",
         "user": "yaml-user",
         "password": "yaml-pass",
-        "schema": "yaml-schema",
+        "schema": "yaml_schema",
         "chunksize": 8888,
     }
 
@@ -213,7 +213,7 @@ def test_get_postgres_config_priority(pg_config):
     assert result.database == "cli-db"
     assert result.user == "cli-user"
     assert result.password == "cli-pass"
-    assert result.schema == "cli-schema"
+    assert result.schema == "cli_schema"
     assert result.chunksize == 9999
 
 
@@ -238,7 +238,7 @@ def test_get_postgres_config_yaml_over_env():
                     "database": "yaml-db",
                     "user": "yaml-user",
                     "password": "yaml-pass",
-                    "schema": "yaml-schema",
+                    "schema": "yaml_schema",
                     "chunksize": 8888,
                 }
             },
@@ -249,7 +249,7 @@ def test_get_postgres_config_yaml_over_env():
         assert result.database == "yaml-db"
         assert result.user == "yaml-user"
         assert result.password == "yaml-pass"
-        assert result.schema == "yaml-schema"
+        assert result.schema == "yaml_schema"
         assert result.chunksize == 8888
     finally:
         # Восстанавливаем ENV
