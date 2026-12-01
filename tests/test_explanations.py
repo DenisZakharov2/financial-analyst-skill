@@ -11,8 +11,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
-import pytest
-
 from finanalyst.metrics import (
     finance_summary,
     funnel_summary,
@@ -20,9 +18,12 @@ from finanalyst.metrics import (
     unit_economics,
 )
 
-SAMPLE_DIR = Path(
-    "/home/anony/Documents/Личное/Проект приложения для аналитика/"
-    "financial-analyst-skill/skills/financial-analyst/assets/sample"
+SAMPLE_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "skills"
+    / "financial-analyst"
+    / "assets"
+    / "sample"
 )
 
 

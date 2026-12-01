@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -38,3 +39,4 @@ class _Pipeline:
     ab_source_name: str | None = None
     ab_group_col: str = "experiment_group"
     unit: dict = field(default_factory=dict)
+    audit: Any = None

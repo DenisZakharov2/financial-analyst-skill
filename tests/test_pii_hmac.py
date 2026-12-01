@@ -14,9 +14,7 @@ import os
 
 import pandas as pd
 import pytest
-
-from finanalyst.pii import sanitize_tables, _key_fingerprint
-
+from finanalyst.pii import _key_fingerprint, sanitize_tables
 
 TABLES: dict[str, pd.DataFrame] = {
     "portfolio": pd.DataFrame(

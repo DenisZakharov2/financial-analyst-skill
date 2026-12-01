@@ -29,36 +29,36 @@ from .regulatory import _stage_regulatory
 from .reports import _stage_reports
 from .scenario import _stage_scenario
 from .segmentation import _stage_segmentation
-from .vintage import _stage_vintage
 
 # v2 адаптеры (новый протокол StageContext -> StageResult)
 from .v2_adapters import (
-    run_load,
-    run_pii,
-    run_quality,
-    run_plugins,
-    run_scenario,
-    run_portfolio,
-    run_funnel,
-    run_ab_test,
     run_ab_report,
-    run_segmentation,
+    run_ab_test,
+    run_bi_export,
     run_cohort,
+    run_comparison,
+    run_credit_risk,
     run_finance,
+    run_funnel,
+    run_insurance,
+    run_load,
     run_macro,
     run_macro_tables,
-    run_comparison,
-    run_migration,
-    run_vintage,
-    run_credit_risk,
     run_memory_efficient,
-    run_insurance,
-    run_pension,
     run_metrics,
+    run_migration,
+    run_pension,
+    run_pii,
+    run_plugins,
+    run_portfolio,
+    run_quality,
     run_regulatory,
-    run_bi_export,
     run_reports,
+    run_scenario,
+    run_segmentation,
+    run_vintage,
 )
+from .vintage import _stage_vintage
 
 __all__ = [
     "_stage_ab_test",

@@ -15,11 +15,12 @@ import json
 import os
 from pathlib import Path
 
-import pytest
-
-SAMPLE_DIR = Path(
-    "/home/anony/Documents/Личное/Проект приложения для аналитика/"
-    "financial-analyst-skill/skills/financial-analyst/assets/sample"
+SAMPLE_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "skills"
+    / "financial-analyst"
+    / "assets"
+    / "sample"
 )
 
 

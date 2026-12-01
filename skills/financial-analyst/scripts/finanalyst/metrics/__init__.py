@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -309,7 +311,6 @@ def funnel_summary(events: pd.DataFrame, stage_column: str = "stage") -> dict:
     biggest_loss = result.dropna(subset=["lost"]).sort_values("lost", ascending=False).head(1)
     last_stage = STAGE_ORDER[-1]
     final_reached = reached[last_stage]
-    conversion = round(final_reached / base * 100, 2) if base else None
     biggest_loss_row = biggest_loss.iloc[0] if not biggest_loss.empty else None
     return {
         "rows": result,
@@ -332,7 +333,7 @@ def funnel_summary(events: pd.DataFrame, stage_column: str = "stage") -> dict:
                 "потеря на этапе = предыдущий этап - текущий этап",
                 numerator=int(biggest_loss_row["lost"]) if biggest_loss_row is not None else None,
                 denominator=base,
-                filters=[f"максимальная потеря на этапе «{biggest_loss_row['stage']}»" if biggest_loss_row is not None else None],
+                filters=([f"максимальная потеря на этапе «{biggest_loss_row['stage']}»"] if biggest_loss_row is not None else []),
                 source_tables=["funnel_events", "sales"],
                 source_columns=["stage", "application_id", "client_id"],
                 grain="snapshot",
@@ -390,7 +391,7 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
 
     revenue = float(df["revenue"].sum())
     gross = float(df["gross_margin"].sum())
-    totals = {
+    totals: dict[str, Any] = {
         "revenue": revenue,
         "direct_costs": float(df["direct_costs"].sum()),
         "gross_margin": gross,

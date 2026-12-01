@@ -77,6 +77,9 @@ class PipelineConfig:
     # Сценарный анализ
     scenario: dict[str, Any] = field(default_factory=dict)
 
+    # CLI arguments (set dynamically at runtime)
+    cli_args: dict[str, Any] = field(default_factory=dict)
+
     # Метаданные отчёта
     title: str = "Финансовый аналитический отчёт"
 

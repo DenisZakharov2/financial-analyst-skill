@@ -15,9 +15,9 @@ import numpy as np
 import pandas as pd
 
 from ..metrics import robust_z
+from .export import save_presentation_chart
 from .themes import THEMES
 from .themes import get_palette as get_theme_palette
-from .export import save_presentation_chart
 
 
 def get_visuals_config(p) -> dict:

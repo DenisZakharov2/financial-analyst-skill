@@ -32,12 +32,8 @@ from .metrics import (
 from .pension import allocation_drift as pension_allocation_drift
 from .pension import portfolio_return as pension_period_return
 from .pension import tracking_error as pension_tracking_error
-
 from .pipeline import (
     _Pipeline,
-    StageContext,
-    StageResult,
-    run_pipeline,
 )
 from .pipeline.stages import (
     _stage_ab_report,
@@ -375,7 +371,7 @@ def run(args: argparse.Namespace) -> int:
 
     if args.use_pipeline_v2:
         # --- Новый путь v2 ---
-        from .pipeline import run_pipeline, StageContext
+        from .pipeline import StageContext, run_pipeline
 
         ctx = StageContext(
             tables={},
@@ -385,7 +381,7 @@ def run(args: argparse.Namespace) -> int:
             audit=audit,
         )
         # Сохраняем args в конфиге для доступа в адаптерах
-        config.cli_args = args
+        config.cli_args = vars(args)
         # Визуализация: применить тему/DPI/палитру из конфига
         # Для v2 применяем к контексту через общий механизм позже
         # Запускаем новый конвейер

@@ -18,8 +18,8 @@ import pytest
 
 matplotlib.use("Agg")
 
-from finanalyst.visuals.export import apply_theme, add_footer, save_presentation_chart
-from finanalyst.visuals.themes import THEMES, PALETTES, get_palette
+from finanalyst.visuals.export import add_footer, apply_theme, save_presentation_chart
+from finanalyst.visuals.themes import PALETTES, THEMES, get_palette
 
 
 class TestThemes:

@@ -6,38 +6,37 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any, Callable
+from typing import Callable
 
 import pandas as pd
 
 from .context import StageContext, StageResult
 from .stages.v2_adapters import (
-    run_load,
-    run_pii,
-    run_quality,
-    run_portfolio,
-    run_funnel,
-    run_ab_test,
     run_ab_report,
-    run_segmentation,
+    run_ab_test,
+    run_bi_export,
     run_cohort,
+    run_comparison,
+    run_credit_risk,
     run_finance,
+    run_funnel,
+    run_insurance,
+    run_load,
     run_macro,
     run_macro_tables,
-    run_comparison,
-    run_migration,
-    run_vintage,
-    run_credit_risk,
     run_memory_efficient,
-    run_insurance,
-    run_pension,
     run_metrics,
-    run_regulatory,
-    run_bi_export,
-    run_reports,
+    run_migration,
+    run_pension,
+    run_pii,
     run_plugins,
+    run_portfolio,
+    run_quality,
+    run_regulatory,
+    run_reports,
     run_scenario,
+    run_segmentation,
+    run_vintage,
 )
 
 # Порядок стадий важен — повторяет cli.py run()
