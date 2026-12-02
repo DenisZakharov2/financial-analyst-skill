@@ -13,25 +13,16 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
-import pandas as pd
-
 from .audit import get_audit
+from .builtin_metrics import registry  # noqa: F401  — регистрирует все встроенные метрики
 from .config import PipelineConfig, merge_configs
 from .core import (
     DataLoadError,
     load_tables,
 )
-from .insurance import frequency_severity as insurance_frequency_severity
-from .insurance import loss_ratio as insurance_loss_ratio
 from .metrics import (
     MetricError,
-    finance_summary,
-    portfolio_summary,
-    unit_economics,
 )
-from .pension import allocation_drift as pension_allocation_drift
-from .pension import portfolio_return as pension_period_return
-from .pension import tracking_error as pension_tracking_error
 from .pipeline import (
     _Pipeline,
 )
@@ -65,6 +56,7 @@ from .pipeline.utils import (
     _init_metrics_payload,
     json_ready,
 )
+from .registry import MetricResult
 from .units import assert_consistent, format_value
 from .visuals import (
     apply_visuals_config,
@@ -320,6 +312,15 @@ def build_parser() -> argparse.ArgumentParser:
     query_p.add_argument("--pii-hmac-key", default=None, metavar="KEY",
                          help="HMAC-ключ для псевдонимизации (или ENV FINANALYST_PII_KEY).")
 
+    # --- explain: напечатать контракт метрики из реестра ---
+    explain_p = sub.add_parser("explain", help="Печать контракта метрики из реестра")
+    explain_p.add_argument("--metric", required=True, help="Имя метрики (par_30, cac, ...)")
+    explain_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
+
+    # --- validate: проверить каталог метрик и напечатать quality JSON ---
+    validate_p = sub.add_parser("validate", help="Проверить каталог метрик и напечатать quality JSON")
+    validate_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
+
     # Запоминаем дефолты парсера для merge_configs (F: explicit CLI only)
     defaults = vars(parser.parse_args([]))
     parser._finanalyst_defaults = {k: v for k, v in defaults.items() if v is not None}  # type: ignore[attr-defined]
@@ -478,102 +479,25 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _compute_single_metric(metric: str, tables: dict) -> dict | None:
-    """Рассчитать одну метрику по загруженным таблицам (для команды query)."""
+    """Рассчитать одну метрику по загруженным таблицам (для команды query).
 
-    portfolio = tables.get("portfolio")
-    finance = tables.get("finance")
-    clients = tables.get("clients")
-    products = tables.get("products")
-    m = metric.lower()
+    Ищет метрику в реестре и вызывает зарегистрированную функцию.
+    Если метрика не зарегистрирована — возвращает None (код 2 в cmd_query).
+    """
+    entry = registry.get(metric)
+    if entry is None:
+        # Пробуем без учёта регистра и без нижнего подчёркивания
+        normalized = metric.lower().replace("_", "").replace("-", "")
+        for mid in registry.list():
+            if mid.lower().replace("_", "").replace("-", "") == normalized:
+                entry = registry.get(mid)
+                break
+    if entry is None:
+        return None
 
-    if m in ("par_30", "par30"):
-        if portfolio is None:
-            return None
-        result = portfolio_summary(portfolio, products, clients)
-        val = result["totals"]["par30_pct"]
-        return _wrap("par_30", val, result["totals"]["explanations"]["par30"], unit="ratio")
-    if m in ("par_60", "par60"):
-        if portfolio is None:
-            return None
-        result = portfolio_summary(portfolio, products, clients)
-        val = result["totals"]["par60_pct"]
-        return _wrap("par_60", val, result["totals"]["explanations"]["par60"], unit="ratio")
-    if m in ("par_90", "par90"):
-        if portfolio is None:
-            return None
-        result = portfolio_summary(portfolio, products, clients)
-        val = result["totals"]["par90_pct"]
-        return _wrap("par_90", val, result["totals"]["explanations"]["par90"], unit="ratio")
-    if m == "nim":
-        if finance is None:
-            return None
-        result = finance_summary(finance, portfolio)
-        val = result["totals"].get("nim")
-        expl = result["totals"].get("explanations", {}).get("nim")
-        return _wrap("nim", val, expl, unit="ratio")
-    if m in ("cac", "arpu", "ltv_gross", "ltv_cac"):
-        if finance is None:
-            return None
-        result = unit_economics(finance, clients=clients, portfolio=portfolio)
-        val = result.get(m)
-        expl = result.get("explanations", {}).get(m)
-        if m == "cac":
-            return _wrap("cac", val, expl, unit="currency", currency="RUB")
-        if m == "arpu":
-            return _wrap("arpu", val, expl, unit="currency", currency="RUB")
-        if m == "ltv_gross":
-            return _wrap("ltv_gross", val, expl, unit="currency", currency="RUB")
-        return _wrap("ltv_cac", val, expl, unit="times")
-    if m in ("loss_ratio", "lossratio"):
-        policies = tables.get("insurance_policies")
-        result = insurance_loss_ratio(policies, tables.get("insurance_claims"))
-        if not result.get("available"):
-            return None
-        return _wrap("loss_ratio", result["value"], result["explanation"], unit="ratio")
-    if m in ("pension_return", "portfolio_return"):
-        pension = tables.get("pension_portfolio")
-        if pension is None or "market_value" not in pension.columns:
-            return None
-        totals = pension.copy()
-        totals["market_value"] = pd.to_numeric(totals["market_value"], errors="coerce")
-        series = totals.groupby("period")["market_value"].sum().sort_index()
-        result = pension_period_return(series)
-        if not result.get("available"):
-            return None
-        return _wrap("pension_return", result["value"], result["explanation"], unit="ratio")
-    # Метрики российского контура 2.3.0 (аддитивно, старые ветки не тронуты)
-    if m in ("frequency", "severity"):
-        policies = tables.get("insurance_policies")
-        result = insurance_frequency_severity(policies, tables.get("insurance_claims"))
-        if not result.get("available"):
-            return None
-        if m == "frequency":
-            return _wrap("frequency", result["value"], result["explanation"], unit="ratio")
-        return _wrap("severity", result["explanation"]["severity"], result["explanation"], unit="currency", currency="RUB")
-    if m in ("tracking_error", "trackingerror"):
-        pension = tables.get("pension_portfolio")
-        if pension is None or "benchmark_return" not in pension.columns:
-            return None
-        if "market_value" not in pension.columns:
-            return None
-        totals = pension.copy()
-        totals["market_value"] = pd.to_numeric(totals["market_value"], errors="coerce")
-        series = totals.groupby("period")["market_value"].sum().sort_index()
-        returns = series.pct_change().dropna()
-        bench = (pension.assign(benchmark_return=pd.to_numeric(
-            pension["benchmark_return"], errors="coerce"))
-            .groupby("period")["benchmark_return"].mean().sort_index())
-        result = pension_tracking_error(returns, bench.reindex(returns.index))
-        if not result.get("available"):
-            return None
-        return _wrap("tracking_error", result["value"], result["explanation"], unit="ratio")
-    if m in ("allocation_drift", "allocationdrift"):
-        pension = tables.get("pension_portfolio")
-        result = pension_allocation_drift(pension)
-        if not result.get("available"):
-            return None
-        return _wrap("allocation_drift", result["value"], result["explanation"], unit="ratio")
-    return None
+    func, _contract = entry
+    result: MetricResult = func(tables)
+    return result.to_dict()
 
 
 def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warnings: list[str] | None = None, currency: str | None = None) -> dict:
@@ -664,10 +588,104 @@ def cmd_query(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_explain(args: argparse.Namespace) -> int:
+    """Напечатать контракт метрики из реестра (не считая по данным)."""
+    entry = registry.get(args.metric)
+    if entry is None:
+        # Пробуем нормализовать имя
+        normalized = args.metric.lower().replace("_", "").replace("-", "")
+        for mid in registry.list():
+            if mid.lower().replace("_", "").replace("-", "") == normalized:
+                entry = registry.get(mid)
+                break
+    if entry is None:
+        print(f"Метрика не найдена в реестре: {args.metric}", file=sys.stderr)
+        print(f"Зарегистрировано: {', '.join(registry.list())}", file=sys.stderr)
+        return 2
+
+    func, contract = entry
+    payload = {
+        "metric_id": contract.metric_id,
+        "formula": contract.formula,
+        "unit": contract.unit,
+        "scale": contract.scale,
+        "source_tables": contract.source_tables,
+        "source_columns": contract.source_columns,
+        "grain": contract.grain,
+        "contract_link": contract.contract_link,
+        "description": contract.description,
+    }
+    if contract.currency is not None:
+        payload["currency"] = contract.currency
+
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"Метрика: {contract.metric_id}")
+        print(f"  Формула: {contract.formula or '—'}")
+        print(f"  Единица: {contract.unit}")
+        print(f"  Scale: {contract.scale}")
+        if contract.currency:
+            print(f"  Валюта: {contract.currency}")
+        print(f"  Исходные таблицы: {', '.join(contract.source_tables) or '—'}")
+        print(f"  Исходные колонки: {', '.join(contract.source_columns) or '—'}")
+        print(f"  Зерно: {contract.grain}")
+        print(f"  Описание: {contract.description or '—'}")
+        print(f"  Ссылка на контракт: {contract.contract_link or '—'}")
+    return 0
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    """Проверить каталог метрик и напечатать quality JSON."""
+    metrics = registry.list()
+    issues: list[str] = []
+
+    for mid in metrics:
+        entry = registry.get(mid)
+        if entry is None:
+            continue
+        func, contract = entry
+
+        # Проверяем обязательные поля контракта
+        if not contract.formula:
+            issues.append(f"{mid}: пустая formula")
+        if not contract.source_tables:
+            issues.append(f"{mid}: пустые source_tables")
+        if contract.scale == 0:
+            issues.append(f"{mid}: scale равен 0")
+        if contract.unit not in ("ratio", "currency", "times", "bps", "months", "days", "count", "score"):
+            issues.append(f"{mid}: неизвестная единица {contract.unit}")
+
+    quality = {
+        "registered_metrics": len(metrics),
+        "metrics": metrics,
+        "issues": issues,
+        "valid": len(issues) == 0,
+    }
+
+    if args.json:
+        print(json.dumps(quality, ensure_ascii=False, indent=2))
+    else:
+        print(f"Зарегистрировано метрик: {len(metrics)}")
+        for mid in metrics:
+            print(f"  - {mid}")
+        if issues:
+            print("Проблемы:")
+            for issue in issues:
+                print(f"  ⚠ {issue}")
+        else:
+            print("Все контракты корректны.")
+    return 0 if quality["valid"] else 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if getattr(args, "command", None) == "query":
         return cmd_query(args)
+    if getattr(args, "command", None) == "explain":
+        return cmd_explain(args)
+    if getattr(args, "command", None) == "validate":
+        return cmd_validate(args)
     try:
         return run(args)
     except (DataLoadError, MetricError, ValueError) as exc:

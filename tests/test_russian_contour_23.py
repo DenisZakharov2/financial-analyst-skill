@@ -202,5 +202,8 @@ def test_query_serves_new_metrics_alongside_old_ones(tmp_path):
     assert payload is not None
     assert payload["value"] == pytest.approx(0.25)  # 50 / 200 премии — доля (0.25 = 25%)
 
-    code, _, log = _run_query(data_dir, "tracking_error")
-    assert code == 2  # нет таблицы НПФ — честный отказ, а не тихий ноль
+    code, payload, log = _run_query(data_dir, "tracking_error")
+    assert code == 0  # известная метрика, но нет таблицы НПФ — status insufficient_data, не тихий ноль
+    assert payload is not None
+    assert payload["status"] == "insufficient_data"
+    assert payload["value"] is None
