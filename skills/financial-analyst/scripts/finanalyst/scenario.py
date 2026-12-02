@@ -97,14 +97,11 @@ class ScenarioEngine:
                     metrics=key_metrics,
                     raw_output=pipeline_result,
                 ))
-            except Exception:
-                # Записываем ошибку, но продолжаем
-                results.append(ScenarioResult(
-                    scenario_name=scenario.name,
-                    params=scenario.params,
-                    metrics={"error": 1.0},  # placeholder float value
-                    raw_output=None,
-                ))
+            except Exception as exc:
+                # Сбой сценария — ошибка, не подставляем 1.0 в метрику
+                raise ValueError(
+                    f"Сценарий {scenario.name} не выполнен: {exc}"
+                ) from exc
 
         return results
 
@@ -165,55 +162,11 @@ class ScenarioEngine:
 
 
 def create_standard_scenarios() -> list[Scenario]:
-    """Создать набор стандартных сценариев для банковского портфеля."""
-    return [
-        Scenario(
-            name="base",
-            params={},
-            description="Базовый сценарий (текущие параметры)",
-        ),
-        Scenario(
-            name="stress_rate_up",
-            params={
-                "finance.forecast_rate_shock": 1.03,  # +3% к ставке
-                "credit_risk.pd_calibration.a": 1.2,   # ухудшение PD
-            },
-            description="Стресс: рост ключевой ставки +3%, ухудшение качества заёмщиков",
-        ),
-        Scenario(
-            name="stress_rate_down",
-            params={
-                "finance.forecast_rate_shock": 0.97,   # -3% к ставке
-                "credit_risk.pd_calibration.a": 0.9,   # улучшение PD
-            },
-            description="Стресс: снижение ключевой ставки -3%, улучшение качества",
-        ),
-        Scenario(
-            name="stress_conversion_drop",
-            params={
-                "funnel.conversion_multiplier": 0.8,   # -20% конверсия
-                "portfolio.par_deterioration": 1.3,    # PAR ухудшается на 30%
-            },
-            description="Стресс: падение конверсии воронки -20%, рост просрочки",
-        ),
-        Scenario(
-            name="optimistic",
-            params={
-                "finance.forecast_rate_shock": 0.98,
-                "credit_risk.pd_calibration.a": 0.85,
-                "funnel.conversion_multiplier": 1.15,
-            },
-            description="Оптимистичный: ставки вниз, качество вверх, конверсия выше",
-        ),
-        Scenario(
-            name="regulatory_stress",
-            params={
-                "credit_risk.lgd_floor": 1.0,          # LGD пол = 45% (Basel)
-                "credit_risk.rwa_multiplier": 1.25,    # RWA буфер +25%
-            },
-            description="Регуляторный стресс: половые LGD, повышенные RWA",
-        ),
-    ]
+    """Стандартные сценарии отключены в 2.3.1 — они не меняли входные таблицы.
+
+    Вернуть пустой список. Пресеты вернут в 2.4 с движком трансформаций.
+    """
+    return []
 
 
 def extract_key_metrics_from_payload(payload: dict[str, Any]) -> dict[str, float]:

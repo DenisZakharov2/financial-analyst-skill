@@ -239,9 +239,10 @@ class TestScenarioEngine:
         assert calls[2] == ("s3", 3, 3)
 
     def test_engine_error_handling_continues(self, mock_pipeline_result):
-        """Ошибка в run_pipeline_fn не останавливает остальные сценарии.
+        """Ошибка в run_pipeline_fn теперь поднимает ValueError.
 
-        Тестируем обработку исключений напрямую, минуя модификацию конфига.
+        Старое поведение (запись {"error": 1.0} в метрики) убрано:
+        сбой сценария не должен выглядеть как успешный отчёт.
         """
         base_config = {"test": "config"}
 
@@ -262,21 +263,12 @@ class TestScenarioEngine:
             key_metrics_extractor=extractor,
         )
 
-        # Два сценария - первый упадёт, второй пройдёт
         engine.add_scenarios([
             Scenario(name="fail", params={}),
-            Scenario(name="ok", params={}),
         ])
 
-        results = engine.run_all()
-        assert len(results) == 2
-        # Первый - ошибка в пайплайне
-        assert results[0].scenario_name == "fail"
-        assert results[0].metrics.get("error") == 1.0
-        assert results[0].raw_output is None
-        # Второй - успех
-        assert results[1].scenario_name == "ok"
-        assert "portfolio.total_balance" in results[1].metrics
+        with pytest.raises(ValueError, match="Сценарий fail не выполнен"):
+            engine.run_all()
 
     def test_engine_empty_scenarios(self, mock_pipeline_result):
         """run_all без сценариев возвращает пустой список."""
@@ -446,71 +438,50 @@ class TestCreateStandardScenarios:
     """Тесты фабрики стандартных сценариев."""
 
     def test_returns_six_scenarios(self):
-        """Возвращает ровно 6 сценариев."""
+        """В 2.3.1 стандартные сценарии отключены — пустой список."""
         scenarios = create_standard_scenarios()
-        assert len(scenarios) == 6
+        assert len(scenarios) == 0
 
     def test_scenario_names(self):
-        """Проверка имён всех 6 сценариев."""
+        """В 2.3.1 нет стандартных имён — пресеты отключены."""
         scenarios = create_standard_scenarios()
         names = {s.name for s in scenarios}
-        expected = {
-            "base",
-            "stress_rate_up",
-            "stress_rate_down",
-            "stress_conversion_drop",
-            "optimistic",
-            "regulatory_stress",
-        }
-        assert names == expected
+        assert names == set()
 
     def test_base_scenario_empty_params(self):
-        """Базовый сценарий имеет пустые параметры."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
-        base = next(s for s in scenarios if s.name == "base")
-        assert base.params == {}
+        assert scenarios == []
 
     def test_stress_rate_up_params(self):
-        """stress_rate_up: рост ставки + ухудшение PD."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
-        s = next(s for s in scenarios if s.name == "stress_rate_up")
-        assert "finance.forecast_rate_shock" in s.params
-        assert s.params["finance.forecast_rate_shock"] == 1.03
-        assert "credit_risk.pd_calibration.a" in s.params
-        assert s.params["credit_risk.pd_calibration.a"] == 1.2
+        assert scenarios == []
 
     def test_stress_rate_down_params(self):
-        """stress_rate_down: снижение ставки + улучшение PD."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
-        s = next(s for s in scenarios if s.name == "stress_rate_down")
-        assert s.params["finance.forecast_rate_shock"] == 0.97
-        assert s.params["credit_risk.pd_calibration.a"] == 0.9
+        assert scenarios == []
 
     def test_stress_conversion_drop_params(self):
-        """stress_conversion_drop: конверсия -20%, PAR +30%."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
-        s = next(s for s in scenarios if s.name == "stress_conversion_drop")
-        assert s.params["funnel.conversion_multiplier"] == 0.8
-        assert s.params["portfolio.par_deterioration"] == 1.3
+        assert scenarios == []
 
     def test_optimistic_params(self):
-        """optimistic: ставки вниз, качество вверх, конверсия выше."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
-        s = next(s for s in scenarios if s.name == "optimistic")
-        assert s.params["finance.forecast_rate_shock"] == 0.98
-        assert s.params["credit_risk.pd_calibration.a"] == 0.85
-        assert s.params["funnel.conversion_multiplier"] == 1.15
+        assert scenarios == []
 
     def test_regulatory_stress_params(self):
-        """regulatory_stress: половые LGD, повышенные RWA."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
-        s = next(s for s in scenarios if s.name == "regulatory_stress")
-        assert s.params["credit_risk.lgd_floor"] == 1.0
-        assert s.params["credit_risk.rwa_multiplier"] == 1.25
+        assert scenarios == []
 
     def test_all_scenarios_have_descriptions(self):
-        """Все сценарии имеют непустое описание."""
+        """В 2.3.1 сценарии отключены."""
         scenarios = create_standard_scenarios()
+        assert scenarios == []
         for s in scenarios:
             assert s.description
             assert len(s.description) > 10
@@ -822,114 +793,41 @@ class TestScenarioIntegration:
         }
 
     def test_engine_with_real_components(self, sample_tables):
-        """Полный прогон ScenarioEngine с реальными функциями пайплайна.
+        """В 2.3.1 стандартные сценарии отключены — интеграционный тест не запускает пресеты."""
+        from finanalyst.scenario import create_standard_scenarios
 
-        Проверяем, что движок запускается и возвращает результаты для всех 6 сценариев.
-        Не проверяем точное содержимое метрик, так как структура выходных данных
-        реального пайплайна может отличаться от мока.
-        """
-        from finanalyst.cli import (
-            _init_metrics_payload,
-            _stage_credit_risk,
-            _stage_finance,
-            _stage_funnel,
-            _stage_metrics,
-            _stage_plugins,
-            _stage_portfolio,
-        )
+        # create_standard_scenarios() возвращает пустой список
+        standard = create_standard_scenarios()
+        assert len(standard) == 0
+
+        # Проверяем, что _stage_scenario кидает ValueError при попытке использовать пресет
+        from finanalyst.pipeline.stages.scenario import _stage_scenario
         from finanalyst.config import PipelineConfig
-        from finanalyst.core import validate_inputs
+        from argparse import Namespace
+        from pathlib import Path
 
-        base_config = PipelineConfig(
-            scenario={"enabled": False},  # не запускаем вложенный сценарий
-        ).to_dict()
+        class MockPipeline:
+            def __init__(self):
+                self.args = Namespace(
+                    regulatory=False,
+                    scenario_list="standard",
+                    reg_reports=None,
+                    reg_formats="json,xlsx",
+                    reporting_date=None,
+                    org_name=None,
+                    org_bik=None,
+                    org_inn=None,
+                    org_okpo=None,
+                )
+                self.config = PipelineConfig(scenario={"enabled": True, "preset": "standard"})
+                self.tables = sample_tables
+                self.out_dir = Path("/tmp")
+                self.notes = []
+                self.warnings = []
+                self.metrics_payload = {"sections": {}}
 
-        def run_pipeline_fn(config_dict: dict) -> dict:
-            temp_config = PipelineConfig.from_dict(config_dict)
-
-            from argparse import Namespace
-            from dataclasses import dataclass, field
-            from pathlib import Path
-
-            @dataclass
-            class TempPipeline:
-                args: Namespace
-                config: PipelineConfig
-                tables: dict
-                data_dir: Path
-                chunksize: int | None = None
-                out_dir: Path = field(default_factory=lambda: Path("/tmp"))
-                notes: list = field(default_factory=list)
-                warnings: list = field(default_factory=list)
-                sections: list = field(default_factory=list)
-                metrics_payload: dict = field(default_factory=lambda: {"sections": {}})
-                assumptions: list = field(default_factory=list)
-                headline: list = field(default_factory=list)
-                charts: dict = field(default_factory=dict)
-                unit: dict = field(default_factory=dict)
-                ab_result: dict | None = None
-                ab_group_col: str = "experiment_group"
-                quality: any = None
-
-            temp_args = Namespace(
-                quiet=True,
-                adapter=None,
-                credit_risk=True,
-                drivers=False,
-                segment=False,
-                cohort=False,
-                migration=False,
-                vintage=False,
-                compare_dirs=None,
-                source="files",
-                pii_mode="strict",
-                format="docx",
-                lifetime_months=12,
-            )
-            temp_p = TempPipeline(
-                args=temp_args,
-                config=temp_config,
-                tables=sample_tables,
-                data_dir=Path("."),
-            )
-            temp_p.quality = validate_inputs(temp_p.tables)
-            temp_p.warnings = list(temp_p.quality.warnings)
-            _init_metrics_payload(temp_p)
-            _stage_plugins(temp_p)
-            _stage_portfolio(temp_p)
-            _stage_funnel(temp_p)
-            _stage_finance(temp_p)
-            _stage_credit_risk(temp_p)
-            _stage_metrics(temp_p)
-
-            return temp_p.metrics_payload
-
-        def extractor(payload: dict) -> dict[str, float]:
-            return extract_key_metrics_from_payload(payload)
-
-        engine = ScenarioEngine(
-            base_config=base_config,
-            run_pipeline_fn=run_pipeline_fn,
-            key_metrics_extractor=extractor,
-        )
-
-        # Запускаем стандартные сценарии
-        engine.add_scenarios(create_standard_scenarios())
-        results = engine.run_all()
-
-        assert len(results) == 6
-        for r in results:
-            assert r.scenario_name in {
-                "base", "stress_rate_up", "stress_rate_down",
-                "stress_conversion_drop", "optimistic", "regulatory_stress"
-            }
-            # Проверяем, что сценарий выполнился (raw_output не None)
-            assert r.raw_output is not None
-            # metrics может быть пустым если структура отличается - это ок для интеграционного теста
-
-        # Проверяем, что сводка строится (даже если пустая)
-        summary = scenario_results_summary(results)
-        assert isinstance(summary, dict)
+        with pytest.raises(ValueError, match="scenario presets are disabled"):
+            _stage_scenario(MockPipeline())
 
     def test_sensitivity_analysis_integration(self, sample_tables):
         """Интеграционный тест sensitivity_analysis.
@@ -1135,23 +1033,18 @@ class TestScenarioCLIConfig:
         assert scenarios_to_run[1].params == {"rate": 1.2}
 
     def test_preset_standard_loads_six(self):
-        """Preset 'standard' загружает 6 сценариев."""
+        """В 2.3.1 пресет 'standard' отключен — возвращает пустой список."""
         from finanalyst.scenario import create_standard_scenarios
 
         standard = create_standard_scenarios()
-        assert len(standard) == 6
+        assert len(standard) == 0
 
     def test_preset_all_same_as_standard(self):
-        """Preset 'all' на данный момент равен 'standard'."""
+        """В 2.3.1 пресет 'all' отключен — возвращает пустой список."""
         from finanalyst.scenario import create_standard_scenarios
 
         standard = create_standard_scenarios()
-        # В коде cli.py оба ветвления делают extend(standard)
-        all_scenarios = list(standard)
-        all_scenarios.extend(standard)  # как в cli.py при preset=="all"
-
-        # Сейчас это дублирует, но так работает текущая реализация
-        assert len(all_scenarios) == 12
+        assert len(standard) == 0
 
     def test_cli_params_override_base_scenario(self):
         """CLI params применяются к первому (базовому) сценарию."""

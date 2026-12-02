@@ -149,6 +149,12 @@ def _stage_scenario(p: _Pipeline) -> None:
     preset = scenario_config.get("preset")
     if preset:
         standard = create_standard_scenarios()
+        if not standard:
+            # Пресеты отключены в 2.3.1 — код 2, агент не примет отчёт за успешный
+            raise ValueError(
+                "scenario presets are disabled because they did not alter inputs. "
+                "Запустите сценарий формата 2.0, когда он будет доступен."
+            )
         if preset == "standard":
             scenarios_to_run.extend(standard)
         elif preset == "all":
