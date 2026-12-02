@@ -56,10 +56,10 @@ def test_regulatory_reports_include_all_forms(sample_tables):
     reports = generate_regulatory_reports(sample_tables, RegulatoryConfig())
 
     assert set(reports) == {"cof_101", "cof_102", "nbki", "basel_pillar3", "_meta"}
-    assert reports["cof_101"]["form_code"] == "101"
-    assert reports["cof_102"]["form_code"] == "102"
+    assert reports["cof_101"]["form_code"] == "illustration_balance"
+    assert reports["cof_102"]["form_code"] == "illustration_income"
     assert reports["nbki"]["form_code"] == "NBKI_135FZ"
-    assert reports["basel_pillar3"]["form_code"] == "BASEL_PILLAR3"
+    assert reports["basel_pillar3"]["form_code"] == "illustration_basel_pillar3"
     assert reports["_meta"]["included_reports"] == [
         "cof_101", "cof_102", "nbki", "basel_pillar3",
     ]
@@ -77,7 +77,7 @@ def test_regulatory_reports_save_json_and_xlsx(tmp_path, sample_tables):
     assert "basel_pillar3_xlsx" in saved and saved["basel_pillar3_xlsx"].exists()
 
     payload = json.loads(saved["cof_101_json"].read_text(encoding="utf-8"))
-    assert payload["form_code"] == "101"
+    assert payload["form_code"] == "illustration_balance"
     assert "sections" in payload
 
 

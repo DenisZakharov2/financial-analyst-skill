@@ -17,7 +17,6 @@ def _stage_memory_efficient(p: _Pipeline) -> None:
     # PII: проверяем исходные файлы на ПДн перед потоковой обработкой
     pii_mode = getattr(p.args, "pii_mode", "strict")
     if pii_mode != "off":
-        from .core import load_tables_streaming
 
         # Просканируем первый чанк каждого файла на ПДн
         found_pii = []
