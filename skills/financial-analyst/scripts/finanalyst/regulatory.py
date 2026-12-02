@@ -14,7 +14,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
@@ -29,10 +29,10 @@ from .credit_risk import CreditRiskConfig, calculate_credit_risk
 class RegulatoryConfig:
     """Конфигурация для регуляторных отчётов."""
     # Банк/Организация
-    org_name: str = "ООО «Финансовая Компания»"
-    org_bik: str = "044525225"  # БИК
-    org_inn: str = "7707083893"  # ИНН
-    org_okpo: str = "12345678"   # ОКПО
+    org_name: Optional[str] = ""
+    org_bik: Optional[str] = ""  # БИК — обязателен при --regulatory, нет значения по умолчанию
+    org_inn: Optional[str] = ""  # ИНН — обязателен при --regulatory, нет значения по умолчанию
+    org_okpo: Optional[str] = ""  # ОКПО
 
     # Период отчётности
     reporting_date: date = field(default_factory=date.today)
@@ -120,16 +120,10 @@ def generate_form_101(
         if "product_code" in portfolio.columns else total_assets
 
     # Резервы под возможные потери
-    # Приблизительно: PAR90 * LGD * баланс
-    if credit_result and credit_result.get("available"):
-        reserves = credit_result["portfolio"].get("total_expected_loss", 0)
-    else:
-        # Грубая оценка: PAR30+ * 5% + PAR90 * 45%
-        par30 = portfolio[portfolio.get("dpd", 0) >= 30]["balance"].sum() if "dpd" in portfolio.columns else 0
-        par90 = portfolio[portfolio.get("dpd", 0) >= 90]["balance"].sum() if "dpd" in portfolio.columns else 0
-        reserves = par30 * 0.05 + par90 * 0.45
+    # Нет колонки резерва в данных — не выдумываем коэффициенты 0.05/0.45.
+    reserves = None
 
-    net_loans = gross_loans - reserves
+    net_loans = gross_loans  # резервы не вычитаются: нет входных данных
 
     # Денежные средства и эквиваленты
     cash = portfolio[portfolio.get("product_code", "").isin(["CASH", "DEPOSIT"])]["balance"].sum() \
@@ -158,20 +152,24 @@ def generate_form_101(
     debt_securities = 0
 
     # Прочие пассивы
-    other_liabilities = total_assets * 0.05  # Приблизительно 5%
+    other_liabilities = None  # нет входных данных — не придумываем 5%
 
     # Капитал
-    capital = total_assets - deposits - borrowed_funds - debt_securities - other_liabilities
+    capital = total_assets - deposits - borrowed_funds - debt_securities
+    if other_liabilities is not None:
+        capital = capital - other_liabilities
 
     # Приводим к тысячам рублей
     unit = 1000.0
 
     form_101 = {
-        "form_code": "101",
-        "form_name": "Отчёт о финансовом положении кредитной организации",
+        "form_code": "illustration_balance",
+        "form_name": "Иллюстративный баланс (не форма ЦБ)",
+        "disclaimer": "management_illustration_not_a_filing",
+        "not_a_cbr_form": True,
         "reporting_date": config.reporting_date.isoformat(),
-        "org_name": config.org_name,
-        "org_bik": config.org_bik,
+        "org_name": config.org_name or None,
+        "org_bik": config.org_bik or None,
         "currency": "тыс. руб.",
         "sections": {
             "assets": {
@@ -181,7 +179,7 @@ def generate_form_101(
                     {"code": "2", "name": "Ценные бумаги", "value": round(securities / unit, 0)},
                     {"code": "3", "name": "Кредитная задолженность нетто", "value": round(net_loans / unit, 0)},
                     {"code": "3.1", "name": "  включая: Кредитная задолженность валовая", "value": round(gross_loans / unit, 0)},
-                    {"code": "3.2", "name": "  минус: Резервы под возможные потери", "value": round(-reserves / unit, 0)},
+                    {"code": "3.2", "name": "  минус: Резервы под возможные потери", "value": round(-reserves / unit, 0) if reserves is not None else None},
                     {"code": "4", "name": "Основные средства, НМА и нематериальные активы", "value": round(fixed_assets / unit, 0)},
                     {"code": "5", "name": "Прочие активы", "value": round(other_assets / unit, 0)},
                     {"code": "TOTAL", "name": "ВСЕГО АКТИВЫ", "value": round(total_assets / unit, 0), "is_total": True},
@@ -194,14 +192,14 @@ def generate_form_101(
                     {"code": "11", "name": "Средства клиентов (вклады)", "value": round(deposits / unit, 0)},
                     {"code": "12", "name": "Заемные средства от кредитных организаций", "value": round(borrowed_funds / unit, 0)},
                     {"code": "13", "name": "Выпущенные ценные бумаги", "value": round(debt_securities / unit, 0)},
-                    {"code": "14", "name": "Прочие пассивы", "value": round(other_liabilities / unit, 0)},
+                    {"code": "14", "name": "Прочие пассивы", "value": round(other_liabilities / unit, 0) if other_liabilities is not None else None},
                     {"code": "15", "name": "Капитал и резервы", "value": round(capital / unit, 0)},
                     {"code": "TOTAL", "name": "ВСЕГО ПАССИВЫ", "value": round(total_assets / unit, 0), "is_total": True},
                 ]
             }
         },
         "checks": {
-            "balance_equality": abs(total_assets - (deposits + borrowed_funds + debt_securities + other_liabilities + capital)) < 1000,
+            "balance_equality": abs(total_assets - (deposits + borrowed_funds + debt_securities + (other_liabilities or 0) + capital)) < 1000,
             "capital_adequacy": capital > 0,
         }
     }
@@ -261,11 +259,13 @@ def generate_form_102(
     unit = 1000.0
 
     form_102 = {
-        "form_code": "102",
-        "form_name": "Отчёт о финансовых результатах",
+        "form_code": "illustration_income",
+        "form_name": "Иллюстративный ОФР (не форма ЦБ)",
         "reporting_period": latest_period or config.reporting_date.strftime("%Y-%m"),
-        "org_name": config.org_name,
-        "org_bik": config.org_bik,
+        "org_name": config.org_name or None,
+        "org_bik": config.org_bik or None,
+        "disclaimer": "management_illustration_not_a_filing",
+        "not_a_cbr_form": True,
         "currency": "тыс. руб.",
         "sections": {
             "income": {
@@ -306,7 +306,7 @@ def generate_form_102(
             "nim": _fmt_pct(net_interest_income / portfolio["balance"].sum() if portfolio["balance"].sum() > 0 else 0),
             "cost_income": _fmt_pct(operating_expenses / operating_income if operating_income > 0 else 0),
             "roa": _fmt_pct(net_profit / portfolio["balance"].sum() if portfolio["balance"].sum() > 0 else 0),
-            "roe": _fmt_pct(net_profit / (portfolio["balance"].sum() * 0.1) if portfolio["balance"].sum() > 0 else 0),  # Прибл. капитал 10%
+            "roe": None,  # капитал не известен — не придумываем 10% от активов
         }
     }
 
@@ -414,9 +414,11 @@ def generate_nbki_export(
     return {
         "form_code": "NBKI_135FZ",
         "form_name": "Выгрузка информации о заёмщиках для БКИ (135-ФЗ)",
+        "disclaimer": "management_illustration_not_a_filing",
+        "not_a_cbr_form": True,
         "reporting_date": config.reporting_date.isoformat(),
-        "org_name": config.org_name,
-        "org_inn": config.org_inn,
+        "org_name": config.org_name or None,
+        "org_inn": config.org_inn or None,
         "records": records,
         "summary": summary,
         "format_version": "4828-U",
@@ -456,36 +458,34 @@ def generate_basel_pillar3(
 
     port_cr = credit_result["portfolio"]
 
-    # Капитал (упрощённо)
+    # Капитал (упрощённо) — нет входных данных, не придумываем 10%/2%
     total_assets = portfolio["balance"].sum()
     total_rwa = port_cr.get("total_rwa", 0)
-    tier1_capital = total_assets * 0.1  # Прибл. 10% от активов
-    tier2_capital = total_assets * 0.02  # Прибл. 2%
-    total_capital = tier1_capital + tier2_capital
+    tier1_capital = None
+    tier2_capital = None
+    total_capital = None
 
-    # Коэффициенты достаточности
-    cet1_ratio = tier1_capital / total_rwa if total_rwa > 0 else 0
-    tier1_ratio = tier1_capital / total_rwa if total_rwa > 0 else 0
-    total_capital_ratio = total_capital / total_rwa if total_rwa > 0 else 0
+    # Коэффициенты достаточности — не вычисляются без капитала
+    cet1_ratio = None
+    tier1_ratio = None
+    total_capital_ratio = None
 
-    # Леверидж
-    leverage_ratio = tier1_capital / total_assets if total_assets > 0 else 0
+    # Леверидж — не вычисляется без капитала
+    leverage_ratio = None
 
-    # ЛКР и НСФР (упрощённо)
-    hqla = portfolio[portfolio.get("product_code", "").isin(["CASH", "BOND_GOV"])]["balance"].sum() \
-        if "product_code" in portfolio.columns else total_assets * 0.15
-    total_outflows = total_assets * 0.2  # Прибл.
-    lcr = hqla / total_outflows if total_outflows > 0 else 0
-
-    available_stable_funding = total_assets * 0.8
-    required_stable_funding = total_rwa * 0.85
-    nsfr = available_stable_funding / required_stable_funding if required_stable_funding > 0 else 0
+    # ЛКР и НСФР — нет входных данных, не придумываем константы 0.15/0.20/0.80/0.85
+    hqla = None
+    total_outflows = None
+    lcr = None
+    available_stable_funding = None
+    required_stable_funding = None
+    nsfr = None
 
     # Структура RWA
     rwa_by_risk = {
         "credit_risk": total_rwa,
-        "market_risk": 0,  # Нет данных
-        "operational_risk": total_rwa * 0.15,  # Базовый индикаторный подход ~15%
+        "market_risk": None,
+        "operational_risk": None,
     }
 
     # Кредитный риск по классам активов
@@ -505,43 +505,40 @@ def generate_basel_pillar3(
     concentration_ratio = top_exposures / total_assets if total_assets > 0 else 0
 
     return {
-        "form_code": "BASEL_PILLAR3",
-        "form_name": "Пилар 3: Информация о достаточности капитала и рисках (Базель III)",
+        "form_code": "illustration_basel_pillar3",
+        "form_name": "Иллюстративный Пилар 3 (не форма ЦБ/Базель)",
+        "disclaimer": "management_illustration_not_a_filing",
+        "not_a_cbr_form": True,
         "reporting_date": config.reporting_date.isoformat(),
-        "org_name": config.org_name,
-        "framework": "Basel III (BCBS 309) / ЦБ РФ",
+        "org_name": config.org_name or None,
+        "framework": "Illustration only — не Basel III отчёт",
         "capital_adequacy": {
-            "cet1_capital": round(tier1_capital, 0),
-            "tier1_capital": round(tier1_capital, 0),
-            "tier2_capital": round(tier2_capital, 0),
-            "total_capital": round(total_capital, 0),
+            "cet1_capital": None,
+            "tier1_capital": None,
+            "tier2_capital": None,
+            "total_capital": None,
             "total_rwa": round(total_rwa, 0),
-            "cet1_ratio": round(cet1_ratio, 4),
-            "tier1_ratio": round(tier1_ratio, 4),
-            "total_capital_ratio": round(total_capital_ratio, 4),
-            "min_cet1_required": config.basel_tier1_ratio_min,
-            "min_total_required": config.basel_total_capital_ratio_min,
-            "capital_buffer": round(total_capital_ratio - config.basel_total_capital_ratio_min, 4),
+            "cet1_ratio": None,
+            "tier1_ratio": None,
+            "total_capital_ratio": None,
+            "capital_buffer": None,
         },
         "leverage_ratio": {
-            "tier1_capital": round(tier1_capital, 0),
+            "tier1_capital": None,
             "total_exposure": round(total_assets, 0),
-            "leverage_ratio": round(leverage_ratio, 4),
-            "min_required": 0.03,  # 3% minimum
+            "leverage_ratio": None,
         },
         "liquidity": {
             "lcr": {
-                "hqla": round(hqla, 0),
-                "net_cash_outflows": round(total_outflows, 0),
-                "lcr_ratio": round(lcr, 4),
-                "min_required": 1.0,
+                "hqla": None,
+                "net_cash_outflows": None,
+                "lcr_ratio": None,
             },
             "nsfr": {
-                "available_stable_funding": round(available_stable_funding, 0),
-                "required_stable_funding": round(required_stable_funding, 0),
-                "nsfr_ratio": round(nsfr, 4),
-                "min_required": 1.0,
-            }
+                "available_stable_funding": None,
+                "required_stable_funding": None,
+                "nsfr_ratio": None,
+            },
         },
         "rwa_structure": {
             "by_risk_type": rwa_by_risk,
@@ -559,15 +556,9 @@ def generate_basel_pillar3(
             "top_20_exposures": round(top_exposures, 0),
             "total_portfolio": round(total_assets, 0),
             "concentration_ratio": round(concentration_ratio, 4),
-            "hhi_estimate": round(concentration_ratio * concentration_ratio * 10000, 0),  # Прибл. HHI
+            "hhi_estimate": None,  # не HHI без реальных данных
         },
-        "compliance": {
-            "cet1_ok": cet1_ratio >= config.basel_tier1_ratio_min,
-            "total_capital_ok": total_capital_ratio >= config.basel_total_capital_ratio_min,
-            "leverage_ok": leverage_ratio >= 0.03,
-            "lcr_ok": lcr >= 1.0,
-            "nsfr_ok": nsfr >= 1.0,
-        }
+        "compliance": "not_evaluated",
     }
 
 
@@ -641,6 +632,10 @@ def generate_regulatory_reports(
         "generated_at": datetime.now().isoformat(),
         "reporting_date": config.reporting_date.isoformat(),
         "org_name": config.org_name,
+        "org_inn": config.org_inn,
+        "org_bik": config.org_bik,
+        "disclaimer": "management_illustration_not_a_filing",
+        "not_a_cbr_form": True,
         "included_reports": include,
         "regulatory_mapping_used": bool(config.regulatory_mapping),
     }

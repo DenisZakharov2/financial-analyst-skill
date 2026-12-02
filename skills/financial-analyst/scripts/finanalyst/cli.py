@@ -162,10 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Сгенерировать регуляторные отчёты (КоФ 101, 102, НБКИ, Базель III Пилар 3)")
     reg_group.add_argument("--reg-reports", nargs="*", default=None, metavar="REPORT",
                         help="Список отчётов: cof_101, cof_102, nbki, basel_pillar3 (по умолчанию все)")
-    reg_group.add_argument("--org-name", default="ООО «Финансовая Компания»", help="Название организации для отчётов")
-    reg_group.add_argument("--org-bik", default="044525225", help="БИК организации")
-    reg_group.add_argument("--org-inn", default="7707083893", help="ИНН организации")
-    reg_group.add_argument("--org-okpo", default="12345678", help="ОКПО организации")
+    reg_group.add_argument("--org-name", default=None, help="Название организации для отчётов (обязателен с --regulatory)")
+    reg_group.add_argument("--org-bik", default=None, help="БИК организации (обязателен с --regulatory)")
+    reg_group.add_argument("--org-inn", default=None, help="ИНН организации (обязателен с --regulatory)")
+    reg_group.add_argument("--org-okpo", default=None, help="ОКПО организации")
     reg_group.add_argument("--reporting-date", type=lambda s: datetime.strptime(s, "%Y-%m-%d").date(), default=None,
                         help="Дата отчётности (YYYY-MM-DD), по умолчанию сегодня")
     reg_group.add_argument("--reg-formats", default="json,xlsx", help="Форматы регуляторных отчётов через запятую")

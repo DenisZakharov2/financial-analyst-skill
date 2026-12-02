@@ -33,7 +33,7 @@ def test_partial_tables_generate_available_reports_only():
 
     assert "_meta" in reports
     # cof_101 нужна portfolio — должна быть доступна (form_code есть, sections не пустые)
-    assert reports["cof_101"]["form_code"] == "101"
+    assert reports["cof_101"]["form_code"] == "illustration_balance"
     assert reports["cof_101"]["sections"]
     # cof_102 нужна finance — её нет, должна быть недоступна
     assert reports["cof_102"]["available"] is False
@@ -74,12 +74,12 @@ def test_save_regulatory_reports_empty_tables_only_meta(tmp_path):
 
 
 def test_regulatory_config_defaults():
-    """RegulatoryConfig создаётся с дефолтными значениями без ошибок."""
+    """RegulatoryConfig создаётся с пустыми реквизитами (нет дефолтных Сбера)."""
     config = RegulatoryConfig()
-    assert config.org_name == "ООО «Финансовая Компания»"
-    assert config.org_bik == "044525225"
-    assert config.org_inn == "7707083893"
-    assert config.org_okpo == "12345678"
+    assert config.org_name == ""
+    assert config.org_bik == ""
+    assert config.org_inn == ""
+    assert config.org_okpo == ""
     assert config.reporting_date is not None
 
 
@@ -89,7 +89,9 @@ def test_basel_pillar3_has_capital_sections():
     reports = generate_regulatory_reports(tables, RegulatoryConfig())
 
     basel = reports["basel_pillar3"]
-    assert basel["form_code"] == "BASEL_PILLAR3"
+    assert basel["form_code"] == "illustration_basel_pillar3"
     # Секции находятся на верхнем уровне отчёта, а не в «sections»
     expected = {"capital_adequacy", "leverage_ratio", "liquidity", "rwa_structure"}
     assert expected.issubset(set(basel.keys()))
+    # compliance — not_evaluated, нет придуманных порогов
+    assert basel["compliance"] == "not_evaluated"

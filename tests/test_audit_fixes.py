@@ -509,10 +509,14 @@ def test_margin_word_is_not_parsed_as_march():
 
 
 def test_hmac_int_and_float_ids_match():
-    left = pii._hmac_token(1, b"secret", "CL")
-    right = pii._hmac_token(1.0, b"secret", "CL")
+    # Int 1 and float 1.0 дают одинаковый токен для одной и той же колонки
+    left = pii._hmac_token(1, b"secret", "client_id")
+    right = pii._hmac_token(1.0, b"secret", "client_id")
     assert left == right
-    assert len(left.split("-", 1)[1]) == 16
+    assert left.startswith("ID-")
+    # Разные колонки дают разные токены для одного и того же значения
+    left2 = pii._hmac_token(1, b"secret", "account_id")
+    assert left != left2
 
 
 def test_product_name_is_not_treated_as_fio():

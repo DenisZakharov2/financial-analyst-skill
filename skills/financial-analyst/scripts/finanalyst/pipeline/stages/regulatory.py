@@ -18,16 +18,24 @@ def _stage_regulatory(p: _Pipeline) -> None:
 
     log(p.args, "Регуляторная отчётность: генерация...")
 
+    # Проверка реквизитов организации: нет значений по умолчанию, Сбер запрещён
+    inn = (getattr(p.args, "org_inn", None) or "").strip()
+    bik = (getattr(p.args, "org_bik", None) or "").strip()
+    if not inn or not bik:
+        raise ValueError("для --regulatory нужны --org-inn и --org-bik; значений по умолчанию нет")
+    if inn == "7707083893" or bik == "044525225":
+        raise ValueError("эти реквизиты нельзя использовать как пример")
+
     # Формируем конфиг
     reporting_date = getattr(p.args, "reporting_date", None)
     if reporting_date is None:
         reporting_date = date.today()
 
     reg_config = RegulatoryConfig(
-        org_name=getattr(p.args, "org_name", "ООО «Финансовая Компания»"),
-        org_bik=getattr(p.args, "org_bik", "044525225"),
-        org_inn=getattr(p.args, "org_inn", "7707083893"),
-        org_okpo=getattr(p.args, "org_okpo", "12345678"),
+        org_name=getattr(p.args, "org_name", None),
+        org_bik=bik,
+        org_inn=inn,
+        org_okpo=getattr(p.args, "org_okpo", None),
         reporting_date=reporting_date,
     )
 
