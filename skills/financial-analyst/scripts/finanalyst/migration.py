@@ -181,10 +181,10 @@ def vintage_analysis(
         - accounts: number of accounts opened in that month
         - clients: number of unique clients
         - balance: total balance as of as_of
-        - par30_pct: % of balance with dpd >= 30
-        - par60_pct: % of balance with dpd >= 60
-        - par90_pct: % of balance with dpd >= 90
-        - active_rate: % of accounts with balance > 0 (not closed)
+        - par30_pct: ratio of balance with dpd >= 30 (0.0-1.0)
+        - par60_pct: ratio of balance with dpd >= 60 (0.0-1.0)
+        - par90_pct: ratio of balance with dpd >= 90 (0.0-1.0)
+        - active_rate: ratio of accounts with balance > 0 (0.0-1.0)
     """
     if portfolio is None or portfolio.empty:
         warnings.warn("vintage_analysis: empty portfolio")

@@ -191,7 +191,7 @@ def portfolio_summary(
     for days in (30, 60, 90):
         overdue = (df[df["dpd"] >= days].groupby("product_type")["balance"].sum()
                    .reindex(rows["product_type"]).fillna(0.0))
-        rows[f"par{days}_pct"] = (overdue.values / balance_sum.values * 100).round(2)
+        rows[f"par{days}_pct"] = (overdue.values / balance_sum.values).round(6)
 
     if "client_id" in df.columns and df["balance"].notna().any():
         by_client = df.groupby("client_id")["balance"].sum().sort_values(ascending=False)
@@ -207,8 +207,11 @@ def portfolio_summary(
         "total_balance": float(df["balance"].sum(min_count=1)),
         "total_limit": float(df["limit_amount"].sum(min_count=1)) if df["limit_amount"].notna().any() else None,
         "par30_pct": _overall_par(df, 30),
+        "par30_ratio": _overall_par(df, 30),
         "par60_pct": _overall_par(df, 60),
+        "par60_ratio": _overall_par(df, 60),
         "par90_pct": _overall_par(df, 90),
+        "par90_ratio": _overall_par(df, 90),
         "top10_clients_share_pct": concentration,
         "excluded_total_rows": excluded,
         "explanations": {
@@ -221,6 +224,7 @@ def portfolio_summary(
                 source_columns=["balance", "dpd"],
                 grain="snapshot",
                 contract="references/metric-contracts.md#par-30",
+                scale=1.0,
             ),
             "par60": build_explanation(
                 "sum(balance where dpd >= 60) / sum(balance)",
@@ -231,6 +235,7 @@ def portfolio_summary(
                 source_columns=["balance", "dpd"],
                 grain="snapshot",
                 contract="references/metric-contracts.md#par-60",
+                scale=1.0,
             ),
             "par90": build_explanation(
                 "sum(balance where dpd >= 90) / sum(balance)",
@@ -241,6 +246,7 @@ def portfolio_summary(
                 source_columns=["balance", "dpd"],
                 grain="snapshot",
                 contract="references/metric-contracts.md#par-90",
+                scale=1.0,
             ),
         },
     }
@@ -248,11 +254,12 @@ def portfolio_summary(
 
 
 def _overall_par(df: pd.DataFrame, days: int) -> float | None:
+    """Доля баланса с dpd >= days. Не проценты. 0.10 означает 10%."""
     total = df["balance"].sum()
     if not total or np.isnan(total):
         return None
     overdue = df.loc[df["dpd"] >= days, "balance"].sum()
-    return float(overdue / total * 100)
+    return float(overdue / total)
 
 
 # --------------------------------------------------------------------------
@@ -448,16 +455,19 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
         if avg_assets and months:
             interest = float(col("interest_income").sum())
             funding = float(col("funding_cost").sum())
-            totals["nim_pct"] = round((interest - funding) / months / avg_assets * 100 * 12, 2)
+            # NIM as ratio (not percentage): (interest - funding) / avg_assets * (12 / months)
+            scale = 12.0 / months
+            totals["nim"] = (interest - funding) / avg_assets * scale
             totals["nim_months"] = months
             totals["explanations"]["nim"] = build_explanation(
-                "(interest_income - funding_cost) / months / avg_assets * 100 * 12",
+                "(interest_income - funding_cost) / avg_assets * (12 / months)",
                 numerator=interest - funding,
-                denominator=months * avg_assets / 12 * 100,
+                denominator=avg_assets,
                 source_tables=["finance", "portfolio"],
                 source_columns=["interest_income", "funding_cost", "balance"],
                 grain="snapshot",
                 contract="references/metric-contracts.md#nim",
+                scale=scale,
             )  # type: ignore[assignment]
     return {"rows": rows, "totals": totals}
 

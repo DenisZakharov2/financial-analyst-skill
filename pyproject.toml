@@ -7,7 +7,7 @@ name = "financial-analyst-skill"
 version = "2.3.0"
 description = "Financial analyst skill for Hermes Agent: portfolio, funnel, unit economics, forecasting"
 readme = "README.md"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.10,<3.15"
 license = {text = "MIT"}
 authors = [{name = "Denis Zakharov"}]
 dependencies = [

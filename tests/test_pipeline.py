@@ -16,7 +16,7 @@ def test_pipeline_on_sample(sample_dir, tmp_path):
 
     metrics = json.loads((tmp_path / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["sections"]["portfolio"]["totals"]["par30_pct"] > 0
-    assert metrics["sections"]["portfolio"]["totals"]["par30_pct"] < 100
+    assert metrics["sections"]["portfolio"]["totals"]["par30_pct"] <= 1.0
 
     funnel = metrics["sections"]["funnel"]["rows"]
     shares = [row["from_start_pct"] for row in funnel]

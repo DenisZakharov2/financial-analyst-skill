@@ -18,6 +18,7 @@ def build_explanation(
     source_columns: list[str] | None = None,
     grain: str = "snapshot",
     contract: str | None = None,
+    scale: float = 1.0,
 ) -> dict:
     """Вернуть словарь ``explanation`` для одной метрики.
 
@@ -28,6 +29,7 @@ def build_explanation(
         "formula": formula,
         "numerator": numerator,
         "denominator": denominator,
+        "scale": scale,
         "filters": filters or [],
         "source_tables": source_tables or [],
         "source_columns": source_columns or [],

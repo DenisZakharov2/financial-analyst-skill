@@ -14,17 +14,13 @@
       "type": ["number", "null"],
       "description": "Численное значение метрики (ratio как доля, не проценты)"
     },
-    "raw_value": {
-      "type": ["number", "null"],
-      "description": "Сырое значение без форматирования (дублирует value для совместимости)"
-    },
     "formatted": {
       "type": "string",
       "description": "Человекочитаемое форматированное значение (например, '12.34%' или '—')"
     },
     "unit": {
       "type": "string",
-      "enum": ["ratio", "percent", "currency", "times", "bps", ""],
+      "enum": ["ratio", "currency", "times", "bps", "months", "days", "count", "score"],
       "description": "Единица измерения значения"
     },
     "status": {
@@ -47,6 +43,10 @@
         "denominator": {
           "type": ["number", "null"],
           "description": "Знаменатель формулы (если применимо)"
+        },
+        "scale": {
+          "type": "number",
+          "description": "Множитель: value = numerator / denominator * scale. Для ratio = 1.0"
         },
         "filters": {
           "type": "array",
@@ -73,17 +73,13 @@
           "description": "Ссылка на контракт метрики в документации"
         }
       },
-      "required": ["formula"],
+      "required": ["formula", "scale"],
       "additionalProperties": false
     },
     "warnings": {
       "type": "array",
       "items": { "type": "string" },
       "description": "Предупреждения, не блокирующие расчёт"
-    },
-    "chart_path": {
-      "type": ["string", "null"],
-      "description": "Путь к сгенерированному графику (если применимо)"
     }
   },
   "additionalProperties": false

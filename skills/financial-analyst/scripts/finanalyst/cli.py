@@ -65,6 +65,7 @@ from .pipeline.utils import (
     _init_metrics_payload,
     json_ready,
 )
+from .units import assert_consistent, format_value
 from .visuals import (
     apply_visuals_config,
 )
@@ -464,7 +465,7 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
         if finance is None:
             return None
         result = finance_summary(finance, portfolio)
-        val = result["totals"].get("nim_pct")
+        val = result["totals"].get("nim")
         expl = result["totals"].get("explanations", {}).get("nim")
         return _wrap("nim", val, expl, unit="ratio")
     if m in ("cac", "arpu", "ltv_gross", "ltv_cac"):
@@ -474,18 +475,18 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
         val = result.get(m)
         expl = result.get("explanations", {}).get(m)
         if m == "cac":
-            return _wrap("cac", val, expl, unit="currency")
+            return _wrap("cac", val, expl, unit="currency", currency="RUB")
         if m == "arpu":
-            return _wrap("arpu", val, expl, unit="currency")
+            return _wrap("arpu", val, expl, unit="currency", currency="RUB")
         if m == "ltv_gross":
-            return _wrap("ltv_gross", val, expl, unit="currency")
+            return _wrap("ltv_gross", val, expl, unit="currency", currency="RUB")
         return _wrap("ltv_cac", val, expl, unit="times")
     if m in ("loss_ratio", "lossratio"):
         policies = tables.get("insurance_policies")
         result = insurance_loss_ratio(policies, tables.get("insurance_claims"))
         if not result.get("available"):
             return None
-        return _wrap("loss_ratio", result["value"] * 100, result["explanation"], unit="ratio")
+        return _wrap("loss_ratio", result["value"], result["explanation"], unit="ratio")
     if m in ("pension_return", "portfolio_return"):
         pension = tables.get("pension_portfolio")
         if pension is None or "market_value" not in pension.columns:
@@ -496,7 +497,7 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
         result = pension_period_return(series)
         if not result.get("available"):
             return None
-        return _wrap("period_return", result["value"] * 100, result["explanation"], unit="ratio")
+        return _wrap("pension_return", result["value"], result["explanation"], unit="ratio")
     # Метрики российского контура 2.3.0 (аддитивно, старые ветки не тронуты)
     if m in ("frequency", "severity"):
         policies = tables.get("insurance_policies")
@@ -505,7 +506,7 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
             return None
         if m == "frequency":
             return _wrap("frequency", result["value"], result["explanation"], unit="ratio")
-        return _wrap("severity", result["explanation"]["severity"], result["explanation"], unit="currency")
+        return _wrap("severity", result["explanation"]["severity"], result["explanation"], unit="currency", currency="RUB")
     if m in ("tracking_error", "trackingerror"):
         pension = tables.get("pension_portfolio")
         if pension is None or "benchmark_return" not in pension.columns:
@@ -522,45 +523,54 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
         result = pension_tracking_error(returns, bench.reindex(returns.index))
         if not result.get("available"):
             return None
-        return _wrap("tracking_error", result["value"] * 100, result["explanation"], unit="ratio")
+        return _wrap("tracking_error", result["value"], result["explanation"], unit="ratio")
     if m in ("allocation_drift", "allocationdrift"):
         pension = tables.get("pension_portfolio")
         result = pension_allocation_drift(pension)
         if not result.get("available"):
             return None
-        return _wrap("allocation_drift", result["value"] * 100, result["explanation"], unit="ratio")
+        return _wrap("allocation_drift", result["value"], result["explanation"], unit="ratio")
     return None
 
 
-def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warnings: list[str] | None = None) -> dict:
-    """Обернуть значение метрики в единый формат ответа query (совместимый с finanalyst-query-result.json)."""
+def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warnings: list[str] | None = None, currency: str | None = None) -> dict:
+    """Обернуть значение метрики в единый формат ответа query.
+
+    value — канон. Для ratio это доля. formatted строится из value один раз.
+    """
     if value is None or (isinstance(value, float) and value != value):  # NaN
         status = "insufficient_data"
         formatted = "—"
+        numeric = None
     else:
         status = "ok"
-        # Форматирование по единице
-        if unit in ("ratio", "percent", "%"):
-            formatted = f"{value:.2%}"
-        elif unit in ("currency", "rub", "₽"):
-            formatted = f"{value:,.2f} ₽"
-        elif unit in ("times", "×", "x"):
-            formatted = f"{value:.2f}×"
-        elif unit in ("bps",):
-            formatted = f"{value:.0f} bps"
-        else:
-            formatted = f"{value:,.2f}"
+        numeric = float(value)
+        formatted = format_value(numeric, "ratio" if unit in ("percent", "%") else unit, currency)
+
+    if status == "ok" and explanation and numeric is not None:
+        assert_consistent(
+            numeric,
+            explanation.get("numerator"),
+            explanation.get("denominator"),
+            float(explanation.get("scale", 1.0)),
+        )
 
     return {
         "metric": name,
-        "value": value,
-        "raw_value": value,
+        "value": numeric,
         "formatted": formatted,
-        "unit": unit,
+        "unit": "ratio" if unit in ("percent", "%") else unit,
         "status": status,
-        "explanation": explanation or {"formula": "", "filters": [], "source_tables": [], "source_columns": [], "grain": "snapshot", "contract": ""},
+        "explanation": explanation or {
+            "formula": "",
+            "scale": 1.0,
+            "filters": [],
+            "source_tables": [],
+            "source_columns": [],
+            "grain": "snapshot",
+            "contract": "",
+        },
         "warnings": warnings or [],
-        "chart_path": None,
     }
 
 

@@ -28,11 +28,18 @@ def short(text: str, limit: int = 70) -> str:
 
 
 def headline_row(label: str, value, unit: str, source: str, digits: int = 2) -> dict:
-    """Ключевой показатель: форматированная строка для отчёта и число для XLSX/JSON."""
+    """Ключевой показатель: форматированная строка для отчёта и число для XLSX/JSON.
+
+    For percentage units (%), the display value is multiplied by 100, but raw remains ratio.
+    """
     raw = value
     if raw is None or (isinstance(raw, float) and np.isnan(raw)):
         raw = None
-    return {"label": label, "value": fmt_num(value, digits), "raw": raw,
+        display_value = None
+    else:
+        # For percentage display, multiply by 100
+        display_value = raw * 100 if unit == "%" else raw
+    return {"label": label, "value": fmt_num(display_value, digits) if display_value is not None else "—", "raw": raw,
             "digits": digits, "unit": unit, "source": source}
 
 

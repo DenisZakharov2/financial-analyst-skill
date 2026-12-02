@@ -25,11 +25,12 @@ def test_portfolio_par_by_dpd():
     })
     result = portfolio_summary(portfolio, products)
     row = result["rows"].iloc[0]
-    assert row["par30_pct"] == pytest.approx(75.0)
-    assert row["par60_pct"] == pytest.approx(50.0)
-    assert row["par90_pct"] == pytest.approx(50.0)
+    # PAR values are now ratios (0-1), not percentages (0-100)
+    assert row["par30_pct"] == pytest.approx(0.75)
+    assert row["par60_pct"] == pytest.approx(0.50)
+    assert row["par90_pct"] == pytest.approx(0.50)
     assert result["totals"]["total_balance"] == pytest.approx(400.0)
-    assert result["totals"]["par30_pct"] == pytest.approx(75.0)
+    assert result["totals"]["par30_pct"] == pytest.approx(0.75)
 
 
 def _funnel_events(counts: dict[str, int]) -> pd.DataFrame:
@@ -263,9 +264,11 @@ def test_nim_is_annualized_over_total_balance():
     })
     portfolio = pd.DataFrame({"client_id": ["C1", "C2"], "balance": [1000.0, 1000.0]})
     totals = finance_summary(finance, portfolio)["totals"]
-    # (30 − 12) / 3 мес / 2000 × 100 × 12 месяцев
+    # (30 − 12) / 3 мес / 2000 × 12 месяцев = 6 / 2000 * 12 = 0.036 (ratio)
+    # As percentage: 3.6%
     assert totals["nim_months"] == 3
-    assert totals["nim_pct"] == pytest.approx(3.6)
+    # nim is now a ratio (0-1), not percentage points
+    assert totals["nim"] == pytest.approx(0.036)
 
 
 def test_finance_total_row_is_not_summed_with_detail():

@@ -19,9 +19,10 @@ class CreditRiskConfig:
 
     # PD calibration: map score to PD using logistic calibration
     # PD = 1 / (1 + exp(a + b * score))
-    # Typical: a = 3.0, b = -0.01 -> score 300: PD~0.5, score 600: PD~0.05, score 850: PD~0.001
-    pd_calibration_a: float = 3.0  # intercept
-    pd_calibration_b: float = -0.01  # slope (negative: higher score = lower PD)
+    # Default a=-3.0, b=+0.01: score 300 -> PD~0.50, score 600 -> PD~0.047, score 850 -> PD~0.004.
+    # Positive b means higher score = lower PD.
+    pd_calibration_a: float = -3.0  # intercept
+    pd_calibration_b: float = 0.01  # slope (positive: higher score = lower PD)
 
     # Default PD if no score/default_flag available
     default_pd: float = 0.02
@@ -43,7 +44,7 @@ def _score_to_pd(score: pd.Series, a: float, b: float) -> pd.Series:
     """Convert score to PD using logistic calibration.
 
     PD = 1 / (1 + exp(a + b * score))
-    Higher score -> lower PD when b < 0.
+    Higher score -> lower PD when b > 0 and a < 0 (with current defaults).
     """
     return 1.0 / (1.0 + np.exp(a + b * score))
 

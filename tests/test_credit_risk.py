@@ -246,3 +246,22 @@ def test_credit_risk_summary_frame_unavailable():
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
+
+def test_default_calibration_decreases_with_score():
+    """Test that default CreditRiskConfig() produces decreasing PD with increasing score.
+
+    This is the auditor's required test for Commit B:
+    - PD(850) < PD(600) < PD(300)
+    - 0.04 < PD(600) < 0.06
+    - PD(300) ≈ 0.5
+    """
+    cfg = CreditRiskConfig()  # без аргументов
+
+    def pd_at(score: float) -> float:
+        frame = pd.DataFrame({"account_id": ["a"], "score": [score], "balance": [1.0]})
+        return float(_score_to_pd(frame["score"], cfg.pd_calibration_a, cfg.pd_calibration_b).iloc[0])
+
+    assert pd_at(850) < pd_at(600) < pd_at(300)
+    assert 0.04 < pd_at(600) < 0.06
+    assert abs(pd_at(300) - 0.5) < 1e-9
+
