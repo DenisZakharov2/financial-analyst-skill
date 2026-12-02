@@ -1,7 +1,7 @@
 ---
 name: financial-analyst
 description: "Финансовый аналитик: портфель, PAR/NPL, P&L bridge, воронка/TAT, юнит-экономика (LTV), прогноз (Linear/ETS/ARX/SARIMAX), A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск (PD/LGD/EAD, Basel IRB), HTML-дашборд, плагины, сценарии, Streamlit, КоФ/НБКИ/Basel III, BI-экспорт, memory-efficient. YAML, PostgreSQL."
-version: 2.3.0
+version: 2.3.1
 author: Denis Zakharov (@DenisZakharov2), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
