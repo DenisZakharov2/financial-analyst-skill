@@ -282,6 +282,10 @@ def build_parser() -> argparse.ArgumentParser:
     query_p.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
                          help="Фильтр KEY=VALUE (можно указать несколько раз)")
     query_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
+    query_p.add_argument("--pii-mode", choices=["strict", "redact", "off"], default="strict",
+                         help="Режим контроля ПДн (по умолчанию strict). off требует явно переданного флага.")
+    query_p.add_argument("--pii-hmac-key", default=None, metavar="KEY",
+                         help="HMAC-ключ для псевдонимизации (или ENV FINANALYST_PII_KEY).")
 
     return parser
 
@@ -586,6 +590,16 @@ def cmd_query(args: argparse.Namespace) -> int:
     except FileNotFoundError as exc:
         print(f"Ошибка данных: {exc}", file=sys.stderr)
         return 2
+
+    # PII: query по умолчанию strict, не принимает off без явно переданного флага
+    pii_mode = getattr(args, "pii_mode", "strict")
+    if pii_mode != "off":
+        from .pii import sanitize_tables, _resolve_hmac_key
+        hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+        tables, _ = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
+    elif pii_mode == "off":
+        print("WARNING: pii checks disabled", file=sys.stderr)
+
     result = _compute_single_metric(args.metric, tables)
     if result is None:
         print(f"Неизвестная метрика или нет данных: {args.metric}", file=sys.stderr)

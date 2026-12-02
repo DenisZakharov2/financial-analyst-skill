@@ -4,7 +4,7 @@ import pandas as pd
 
 from ...adapters import cbr_survey, client_csv, postgres
 from ...core import KNOWN_TABLES, WORKBOOK_SUFFIXES, load_tables, load_tables_streaming, normalize_periods
-from ...pii import sanitize_tables
+from ...pii import sanitize_tables, _resolve_hmac_key
 from ..pipeline import _Pipeline
 
 
@@ -88,6 +88,10 @@ def _stage_load_streaming(p: _Pipeline) -> None:
     # p.chunksize гарантированно не None здесь (проверка в _stage_load)
     chunksize = p.chunksize
     assert chunksize is not None
+    pii_mode = getattr(args, "pii_mode", "strict")
+    p.pii_mode = pii_mode
+    hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+
     for chunk_tables in load_tables_streaming(p.data_dir, chunksize, skip_patterns=skip_patterns):
         # Excel-таблицы core отдаёт один раз — в первом чанке.
         # Нормализация и клиентский адаптер
@@ -95,26 +99,17 @@ def _stage_load_streaming(p: _Pipeline) -> None:
         if total_chunks == 0:
             p.notes.extend(alias_notes)
 
-        # PII sanitization на первом чанке (проверяем только структуру)
-        if total_chunks == 0:
-            pii_mode = getattr(args, "pii_mode", "strict")
-            p.pii_mode = pii_mode
-            if pii_mode != "off":
-                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode, secret_key=args.pii_hmac_key)
-                if pii_report.get("pii_found"):
-                    if pii_mode == "strict":
-                        pass
-                    p.notes.append(
-                        f"PII: режим={pii_mode}, удалены колонки={pii_report['findings']}, "
-                        f"псевдонимизированы ключи={pii_report['pseudonymized_columns']}"
-                    )
-                    if pii_report.get("key_ephemeral"):
-                        p.notes.append(
-                            "PII: ключ HMAC сгенерирован на один запуск. Задайте FINANALYST_PII_KEY, "
-                            "чтобы псевдонимы совпадали между запусками."
-                        )
-                else:
-                    p.notes.append("PII: прямых ПДн не обнаружено")
+        # PII sanitization на КАЖДОМ чанке, а не только на первом
+        if pii_mode != "off":
+            chunk_tables, pii_report = sanitize_tables(
+                chunk_tables, mode=pii_mode, secret_key=hmac_key,
+            )
+            if pii_report.get("pii_found"):
+                p.notes.append(
+                    f"PII chunk {total_chunks}: режим={pii_mode}, "
+                    f"удалены={pii_report['findings']}, "
+                    f"псевдонимы={pii_report['pseudonymized_columns']}"
+                )
 
         # Накапливаем таблицы для агрегации
         for key, df in chunk_tables.items():
@@ -180,6 +175,10 @@ def _stage_load_streaming(p: _Pipeline) -> None:
             p.notes.append("macro_survey: нет колонки period — раздел пропущен.")
             tables.pop("macro_survey")
 
+    # После конкатенации — страховая проверка strict
+    if pii_mode == "strict":
+        _, report = sanitize_tables(tables, mode="strict", secret_key=None)
+
     # Удаляем служебные таблицы
     for key in list(tables):
         if key.lower().startswith("отчет"):
@@ -230,13 +229,11 @@ def _stage_load_files(p: _Pipeline) -> None:
     # --- PII sanitization (before quality gates) ---
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
+    hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
     if pii_mode != "off":
-        tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=args.pii_hmac_key)
+        tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
         if pii_report.get("pii_found"):
-            if pii_mode == "strict":
-                # В строгом режиме sanitize_tables бросает ValueError,
-                # поэтому сюда попадаем только в режиме redact.
-                pass
+            # В strict sanitize_tables уже бросил ValueError, сюда попадаем только в redact
             p.notes.append(
                 f"PII: режим={pii_mode}, удалены колонки={pii_report['findings']}, "
                 f"псевдонимизированы ключи={pii_report['pseudonymized_columns']}, "
@@ -463,3 +460,5 @@ def _stage_load_postgres_streaming(p: _Pipeline) -> None:
             tables.pop(key)
 
     p.tables = tables
+
+

@@ -50,6 +50,7 @@ PII_COLUMN_NAMES: frozenset[str] = frozenset(
 JOIN_KEY_COLUMNS: frozenset[str] = frozenset(
     {
         "client_id",
+        "customer_id",
         "account_id",
         "application_id",
         "deal_id",
@@ -237,8 +238,11 @@ def _detect_series_pii_type(series: pd.Series, col_name: str) -> tuple[str | Non
     if norm_col in PII_COLUMN_NAMES:
         return f"column_name:{norm_col}", int(len(non_null))
 
+    # «Безопасное» имя колонки не отменяет сканирование значений.
+    # Колонка region, заполненная email, должна быть найдена.
     if norm_col in SAFE_CODE_COLUMNS:
-        return None, 0
+        # Продолжаем сканирование содержимого ниже
+        pass
 
     # Сэмпл до 500 значений по всей колонке, а не только голова и хвост:
     # блок ПДн в середине таблицы тоже должен находиться. Сэмпл детерминирован
@@ -315,15 +319,20 @@ def _id_text(value: object) -> str:
     return text
 
 
-def _hmac_token(value: object, key_bytes: bytes, prefix: str) -> object:
-    """Детерминированный HMAC-токен для идентификатора с сохранением пустых значений."""
+def _hmac_token(value: object, key_bytes: bytes, column: str) -> object:
+    """Детерминированный HMAC-токен для идентификатора.
+
+    Колонка входит в сообщение, чтобы client_id=1 и account_id=1 давали
+    разные токены. Пустые/NaN значения не меняются.
+    """
     if pd.isna(value):
         return value
     raw = _id_text(value)
     if not raw:
         return value
-    digest = hmac.new(key_bytes, raw.encode("utf-8"), hashlib.sha256).hexdigest()[:16].upper()
-    return f"{prefix}-{digest}"
+    msg = column.encode("utf-8") + b"\x1f" + raw.encode("utf-8")
+    digest = hmac.new(key_bytes, msg, hashlib.sha256).hexdigest()
+    return "ID-" + digest
 
 
 def _key_fingerprint(key: str) -> str:
@@ -383,18 +392,7 @@ def sanitize_tables(
         key_bytes = raw_key.encode("utf-8")
         key_fingerprint = _key_fingerprint(raw_key) if secret_key else None
 
-    key_ephemeral = mode == "redact" and secret_key is None and not os.environ.get("FINANALYST_PII_KEY")
-
-    prefix_map = {
-        "client_id": "CL",
-        "account_id": "AC",
-        "application_id": "AP",
-        "deal_id": "DL",
-        "event_id": "EV",
-        "transaction_id": "TX",
-        "manager_id": "MG",
-        "campaign_id": "CP",
-    }
+    key_ephemeral = mode == "redact" and secret_key is None and not os.environ.get("FINANALYST_PII_KEY") and not os.environ.get("PII_HMAC_KEY")
 
     sanitized: dict[str, pd.DataFrame] = {}
     applied_findings: list[PIIFinding] = []
@@ -426,8 +424,7 @@ def sanitize_tables(
             for col in out_df.columns:
                 norm_col = str(col).strip().lower()
                 if norm_col in JOIN_KEY_COLUMNS:
-                    prefix = prefix_map.get(norm_col, "ID")
-                    out_df[col] = [_hmac_token(v, key_bytes, prefix) for v in out_df[col]]
+                    out_df[col] = [_hmac_token(v, key_bytes, norm_col) for v in out_df[col]]
                     pseudonymized_cols.append(f"{table_name}.{col}")
 
         sanitized[table_name] = out_df
@@ -451,3 +448,21 @@ def sanitize_tables(
             else "Входной контроль ПДн пройден: запрещённые колонки отсутствуют."
         ),
     }
+
+
+def _resolve_hmac_key(mode: str, cli_key: str | None) -> str | None:
+    """Разрешить HMAC-ключ для режима redact.
+
+    Приоритет: CLI-флаг > FINANALYST_PII_KEY > PII_HMAC_KEY.
+    Для strict/off ключ не нужен — возвращает None.
+    """
+    import os
+
+    if mode != "redact":
+        return None
+    key = cli_key or os.environ.get("FINANALYST_PII_KEY") or os.environ.get("PII_HMAC_KEY")
+    if not key or len(key) < 16:
+        raise ValueError(
+            "pii-mode=redact требует FINANALYST_PII_KEY или PII_HMAC_KEY, минимум 16 символов"
+        )
+    return key

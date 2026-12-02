@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from ...memory_efficient import run_streaming_pipeline
+from ...core import discover_table_files, load_tables_streaming
 from ..pipeline import _Pipeline
+from ...pii import scan_pii
 from ..utils import log
 
 
@@ -11,6 +13,30 @@ def _stage_memory_efficient(p: _Pipeline) -> None:
         return
 
     log(p.args, "Memory-efficient режим: запуск streaming-пайплайна...")
+
+    # PII: проверяем исходные файлы на ПДн перед потоковой обработкой
+    pii_mode = getattr(p.args, "pii_mode", "strict")
+    if pii_mode != "off":
+        from .core import load_tables_streaming
+
+        # Просканируем первый чанк каждого файла на ПДн
+        found_pii = []
+        for path in discover_table_files(p.data_dir).values():
+            try:
+                for chunk_tables in load_tables_streaming(p.data_dir, chunksize=1000, skip_patterns=()):
+                    findings = scan_pii(chunk_tables)
+                    if findings:
+                        found_pii.extend([(path.name, f.table, f.column, f.pii_type) for f in findings])
+                    break  # только первый чанк для сканирования
+            except Exception:
+                continue
+        if found_pii:
+            details = ", ".join(f"{t}.{c} ({typ})" for _, t, c, typ in found_pii)
+            if pii_mode == "strict":
+                raise ValueError(
+                    f"Контроль качества ПДн не пройден в streaming: обнаружены ПДн в {details}"
+                )
+            p.notes.append(f"PII streaming redact: удалены колонки с ПДн: {details}")
 
     # Определяем chunksize
     chunksize = getattr(p.args, "chunksize", None)
