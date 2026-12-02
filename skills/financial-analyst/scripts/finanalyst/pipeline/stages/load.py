@@ -4,7 +4,7 @@ import pandas as pd
 
 from ...adapters import cbr_survey, client_csv, postgres
 from ...core import KNOWN_TABLES, WORKBOOK_SUFFIXES, load_tables, load_tables_streaming, normalize_periods
-from ...pii import sanitize_tables, _resolve_hmac_key
+from ...pii import _resolve_hmac_key, sanitize_tables
 from ..pipeline import _Pipeline
 
 

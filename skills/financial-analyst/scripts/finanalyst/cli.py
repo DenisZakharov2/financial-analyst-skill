@@ -12,32 +12,8 @@ import sys
 import traceback
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
-
-
-def _explicit_args(args: argparse.Namespace) -> set[str]:
-    """Вернуть множество явно переданных CLI-флагов (не из дефолтов)."""
-    # argparse сохраняет только переданные аргументы в _get_args() / _get_kwargs()
-    # но проще: собираем из sys.argv (raw) или используем SUPPRESS default
-    # Здесь используем простой эвристический метод: значение не равно дефолту парсера.
-    # Но надежнее — сделать custom Action, который пишет в set.
-    # Для минимального патча: возвращаем все ключи, где значение != дефолт.
-    # (Полная реализация ExplicitAction требует переработки add_argument)
-    return set()
-
-
-class ExplicitAction(argparse.Action):
-    """Action, который запоминает, что флаг был передан явно."""
-
-    def __init__(self, option_strings, dest, explicit_set: set[str], **kwargs):
-        self.explicit_set = explicit_set
-        super().__init__(option_strings, dest, **kwargs)
-
-    def __call__(self, parser, namespace, values, option_string=None):
-        self.explicit_set.add(self.dest)
-        setattr(namespace, self.dest, values)
 
 from .audit import get_audit
 from .config import PipelineConfig, merge_configs
@@ -94,6 +70,32 @@ from .visuals import (
     apply_visuals_config,
 )
 
+
+def _explicit_args(args: argparse.Namespace) -> set[str]:
+    """Вернуть множество явно переданных CLI-флагов (не из дефолтов).
+
+    argparse сохраняет только переданные аргументы в _get_args() / _get_kwargs()
+    но проще: собираем из sys.argv (raw) или используем SUPPRESS default.
+    Здесь используем простой эвристический метод: значение не равно дефолту парсера.
+    Но надежнее — сделать custom Action, который пишет в set.
+    Для минимального патча: возвращаем все ключи, где значение != дефолт.
+    (Полная реализация ExplicitAction требует переработки add_argument)
+    """
+    return set()
+
+
+class ExplicitAction(argparse.Action):
+    """Action, который запоминает, что флаг был передан явно."""
+
+    def __init__(self, option_strings, dest, explicit_set: set[str], **kwargs):
+        self.explicit_set = explicit_set
+        super().__init__(option_strings, dest, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        self.explicit_set.add(self.dest)
+        setattr(namespace, self.dest, values)
+
+
 # --------------------------------------------------------------------------
 # Аргументы
 # --------------------------------------------------------------------------
@@ -103,12 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="Финансовый анализ портфеля, воронки и макро-данных с генерацией отчётов.",
     )
     # ... (existing args)
-    
+
     # ВАЖНО: все аргументы, которые должны перезаписывать YAML только при явном указании,
     # должны иметь default=argparse.SUPPRESS. Для остальных — нормальные дефолты.
     # Поскольку переводить все 80+ аргументов на SUPPRESS — огромная работа,
     # используем прагматический подход: запоминаем дефолты парсера и сравниваем в merge_configs.
-    
+
     parser.add_argument("--config", type=Path, default=None,
                         help="Путь к YAML-конфигу (перезаписывается CLI-флагами)")
     parser.add_argument("--source", choices=["files", "postgres"], default="files",
@@ -320,7 +322,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Запоминаем дефолты парсера для merge_configs (F: explicit CLI only)
     defaults = vars(parser.parse_args([]))
-    parser._finanalyst_defaults = {k: v for k, v in defaults.items() if v is not None}
+    parser._finanalyst_defaults = {k: v for k, v in defaults.items() if v is not None}  # type: ignore[attr-defined]
 
     return parser
 
@@ -581,7 +583,7 @@ def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warni
     """
     if value is None or (isinstance(value, float) and value != value):  # NaN
         status = "insufficient_data"
-        formatted = "—"
+        formatted: str | None = "—"
         numeric = None
     else:
         status = "ok"
@@ -636,7 +638,7 @@ def cmd_query(args: argparse.Namespace) -> int:
     # PII: query по умолчанию strict, не принимает off без явно переданного флага
     pii_mode = getattr(args, "pii_mode", "strict")
     if pii_mode != "off":
-        from .pii import sanitize_tables, _resolve_hmac_key
+        from .pii import _resolve_hmac_key, sanitize_tables
         hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
         tables, _ = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
     elif pii_mode == "off":

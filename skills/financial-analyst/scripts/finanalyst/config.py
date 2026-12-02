@@ -226,7 +226,7 @@ def merge_configs(
             default_val = parser_defaults.get(cli_key)
             if value == default_val:
                 continue
-        elif value is None:
+        if value is None:
             continue
         if cli_key == "output_formats":
             # format приходит как строка "docx,pdf,html"

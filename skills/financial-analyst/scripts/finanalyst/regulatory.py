@@ -461,25 +461,6 @@ def generate_basel_pillar3(
     # Капитал (упрощённо) — нет входных данных, не придумываем 10%/2%
     total_assets = portfolio["balance"].sum()
     total_rwa = port_cr.get("total_rwa", 0)
-    tier1_capital = None
-    tier2_capital = None
-    total_capital = None
-
-    # Коэффициенты достаточности — не вычисляются без капитала
-    cet1_ratio = None
-    tier1_ratio = None
-    total_capital_ratio = None
-
-    # Леверидж — не вычисляется без капитала
-    leverage_ratio = None
-
-    # ЛКР и НСФР — нет входных данных, не придумываем константы 0.15/0.20/0.80/0.85
-    hqla = None
-    total_outflows = None
-    lcr = None
-    available_stable_funding = None
-    required_stable_funding = None
-    nsfr = None
 
     # Структура RWA
     rwa_by_risk = {

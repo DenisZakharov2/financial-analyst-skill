@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from ...memory_efficient import run_streaming_pipeline
 from ...core import discover_table_files, load_tables_streaming
-from ..pipeline import _Pipeline
+from ...memory_efficient import run_streaming_pipeline
 from ...pii import scan_pii
+from ..pipeline import _Pipeline
 from ..utils import log
 
 

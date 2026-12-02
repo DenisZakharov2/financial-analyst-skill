@@ -801,10 +801,11 @@ class TestScenarioIntegration:
         assert len(standard) == 0
 
         # Проверяем, что _stage_scenario кидает ValueError при попытке использовать пресет
-        from finanalyst.pipeline.stages.scenario import _stage_scenario
-        from finanalyst.config import PipelineConfig
         from argparse import Namespace
         from pathlib import Path
+
+        from finanalyst.config import PipelineConfig
+        from finanalyst.pipeline.stages.scenario import _stage_scenario
 
         class MockPipeline:
             def __init__(self):
