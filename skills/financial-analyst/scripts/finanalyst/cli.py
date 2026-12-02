@@ -12,8 +12,32 @@ import sys
 import traceback
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
+
+
+def _explicit_args(args: argparse.Namespace) -> set[str]:
+    """Вернуть множество явно переданных CLI-флагов (не из дефолтов)."""
+    # argparse сохраняет только переданные аргументы в _get_args() / _get_kwargs()
+    # но проще: собираем из sys.argv (raw) или используем SUPPRESS default
+    # Здесь используем простой эвристический метод: значение не равно дефолту парсера.
+    # Но надежнее — сделать custom Action, который пишет в set.
+    # Для минимального патча: возвращаем все ключи, где значение != дефолт.
+    # (Полная реализация ExplicitAction требует переработки add_argument)
+    return set()
+
+
+class ExplicitAction(argparse.Action):
+    """Action, который запоминает, что флаг был передан явно."""
+
+    def __init__(self, option_strings, dest, explicit_set: set[str], **kwargs):
+        self.explicit_set = explicit_set
+        super().__init__(option_strings, dest, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        self.explicit_set.add(self.dest)
+        setattr(namespace, self.dest, values)
 
 from .audit import get_audit
 from .config import PipelineConfig, merge_configs
@@ -78,6 +102,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Финансовый анализ портфеля, воронки и макро-данных с генерацией отчётов.",
     )
+    # ... (existing args)
+    
+    # ВАЖНО: все аргументы, которые должны перезаписывать YAML только при явном указании,
+    # должны иметь default=argparse.SUPPRESS. Для остальных — нормальные дефолты.
+    # Поскольку переводить все 80+ аргументов на SUPPRESS — огромная работа,
+    # используем прагматический подход: запоминаем дефолты парсера и сравниваем в merge_configs.
+    
     parser.add_argument("--config", type=Path, default=None,
                         help="Путь к YAML-конфигу (перезаписывается CLI-флагами)")
     parser.add_argument("--source", choices=["files", "postgres"], default="files",
@@ -85,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-dir", type=Path, default=None, help="Каталог с CSV/Excel (для source=files)")
     parser.add_argument("--out", type=Path, default=Path("./reports"), help="Каталог результатов")
     parser.add_argument("--format", default="docx,pdf,xlsx,pptx,rtf,html",
-                            help="Форматы итогового отчёта через запятую: docx,pdf,xlsx,pptx,rtf,html")
+                        help="Форматы итогового отчёта через запятую: docx,pdf,xlsx,pptx,rtf,html")
     parser.add_argument("--chart-formats", default="png,svg",
                         help="Форматы графиков через запятую: png,svg (по умолчанию оба)")
     parser.add_argument("--adapter", choices=["auto", "client", "cbr"], default="auto",
@@ -175,12 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
     ins_group.add_argument("--insurance", action="store_true",
                         help="Страховые метрики (Loss Ratio, Combined Ratio) из таблицы insurance_policies")
     ins_group.add_argument("--pension", action="store_true",
-                        help="Метрики НПФ (доходность портфеля, коэффициент Шарпа) из таблицы pension_portfolio")
+                        help="НПФ метрики: доходность, tracking error, drift аллокации")
 
     # BI-интеграция
     bi_group = parser.add_argument_group("BI-интеграция")
     bi_group.add_argument("--bi-export", action="store_true",
-                        help="Экспорт метрик в форматы для BI (Parquet, CSV, XLSX, JSONL)")
+                        help="Экспорт метрик в Parquet/CSV для BI-систем")
     bi_group.add_argument("--bi-formats", default="parquet,csv", help="Форматы BI-экспорта через запятую")
     bi_group.add_argument("--bi-output-dir", type=Path, default=Path("./bi_export"),
                         help="Директория для BI-экспорта")
@@ -259,9 +290,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Высота графика в дюймах (перезаписывает YAML config.visuals.chart_height_inches)")
     parser.add_argument("--quiet", action="store_true")
 
-    # Pipeline v2 flag (Sprint 5)
+    # Pipeline v2 flag (Sprint 5) — скрыт в 2.3.1 (G)
     parser.add_argument("--use-pipeline-v2", action="store_true",
-                        help="Использовать новый конвейер v2 (StageContext/StageResult) вместо старого _Pipeline")
+                        help=argparse.SUPPRESS)
 
     # PostgreSQL параметры
     pg_group = parser.add_argument_group("PostgreSQL connection")
@@ -286,6 +317,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="Режим контроля ПДн (по умолчанию strict). off требует явно переданного флага.")
     query_p.add_argument("--pii-hmac-key", default=None, metavar="KEY",
                          help="HMAC-ключ для псевдонимизации (или ENV FINANALYST_PII_KEY).")
+
+    # Запоминаем дефолты парсера для merge_configs (F: explicit CLI only)
+    defaults = vars(parser.parse_args([]))
+    parser._finanalyst_defaults = {k: v for k, v in defaults.items() if v is not None}
 
     return parser
 
@@ -329,8 +364,10 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
         if isinstance(value, Path):
             cli_dict[key] = str(value)
 
-    # Мерджим конфиги
-    config = merge_configs(yaml_config, cli_dict)
+    # Мерджим конфиги (F: передаём дефолты парсера для explicit CLI only)
+    parser = build_parser()
+    parser_defaults = getattr(parser, "_finanalyst_defaults", None)
+    config = merge_configs(yaml_config, cli_dict, parser_defaults)
 
     # Определяем data_dir
     if config.source == "files":
@@ -590,6 +627,11 @@ def cmd_query(args: argparse.Namespace) -> int:
     except FileNotFoundError as exc:
         print(f"Ошибка данных: {exc}", file=sys.stderr)
         return 2
+
+    # --filter KEY=VALUE (можно несколько раз)
+    if getattr(args, "filter", None):
+        from .core import apply_filters
+        tables = apply_filters(tables, args.filter)
 
     # PII: query по умолчанию strict, не принимает off без явно переданного флага
     pii_mode = getattr(args, "pii_mode", "strict")

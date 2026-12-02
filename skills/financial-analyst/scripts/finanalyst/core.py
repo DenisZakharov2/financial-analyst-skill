@@ -874,3 +874,35 @@ def assert_no_blocking_failures(report: QualityReport) -> None:
     if report.failed:
         names = ", ".join(c.check_id for c in report.failed)
         raise ValueError(f"Контроль качества не пройден: {names}")
+
+
+def apply_filters(tables: dict[str, pd.DataFrame], filters: list[str]) -> dict[str, pd.DataFrame]:
+    """Применить фильтры KEY=VALUE ко всем таблицам.
+
+    Поддерживает простые равенства: product_code=LOAN, status=ACTIVE
+    Фильтр применяется к каждой таблице, где есть колонка KEY.
+    """
+    if not filters:
+        return tables
+
+    parsed: list[tuple[str, str]] = []
+    for f in filters:
+        if "=" not in f:
+            continue
+        key, value = f.split("=", 1)
+        parsed.append((key.strip(), value.strip()))
+
+    if not parsed:
+        return tables
+
+    result: dict[str, pd.DataFrame] = {}
+    for name, df in tables.items():
+        if df is None or df.empty:
+            result[name] = df
+            continue
+        mask = pd.Series(True, index=df.index)
+        for key, value in parsed:
+            if key in df.columns:
+                mask &= (df[key].astype(str) == value)
+        result[name] = df[mask].copy()
+    return result

@@ -192,10 +192,12 @@ class PipelineConfig:
 def merge_configs(
     yaml_config: PipelineConfig | None,
     cli_args: dict[str, Any],
+    parser_defaults: dict[str, Any] | None = None,
 ) -> PipelineConfig:
     """Объединить YAML-конфиг и CLI-аргументы.
 
-    Приоритет: CLI > YAML > defaults.
+    Приоритет: CLI (явно переданные) > YAML > defaults.
+    Если переданы parser_defaults, CLI перезаписывает только если значение != дефолт.
     """
     # Начинаем с дефолтов или YAML
     if yaml_config:
@@ -203,7 +205,7 @@ def merge_configs(
     else:
         result = PipelineConfig()
 
-    # CLI перезаписывает (только переданные явно, не None)
+    # CLI перезаписывает (только переданные явно, не дефолтные)
     cli_mapping = {
         "source": "source",
         "data_dir": "data_dir",
@@ -219,12 +221,18 @@ def merge_configs(
 
     for cli_key, config_key in cli_mapping.items():
         value = cli_args.get(cli_key)
-        if value is not None:
-            if cli_key == "output_formats":
-                # format приходит как строка "docx,pdf,html"
-                result.output_formats = [f.strip().lower() for f in value.split(",") if f.strip()]
-            else:
-                setattr(result, config_key, value)
+        # F: перезаписываем только если явно передано (не дефолт)
+        if parser_defaults is not None:
+            default_val = parser_defaults.get(cli_key)
+            if value == default_val:
+                continue
+        elif value is None:
+            continue
+        if cli_key == "output_formats":
+            # format приходит как строка "docx,pdf,html"
+            result.output_formats = [f.strip().lower() for f in value.split(",") if f.strip()]
+        else:
+            setattr(result, config_key, value)
 
     # PostgreSQL параметры из CLI
     pg_keys = {
@@ -241,8 +249,13 @@ def merge_configs(
             result.postgres = {}
         for cli_key, pg_key in pg_keys.items():
             value = cli_args.get(cli_key)
-            if value is not None:
-                result.postgres[pg_key] = value
+            if parser_defaults is not None:
+                default_val = parser_defaults.get(cli_key)
+                if value == default_val:
+                    continue
+            elif value is None:
+                continue
+            result.postgres[pg_key] = value
 
     # A/B тест параметры
     ab_keys = {
@@ -259,8 +272,13 @@ def merge_configs(
             result.ab_test = {}
         for cli_key, ab_key in ab_keys.items():
             value = cli_args.get(cli_key)
-            if value is not None:
-                result.ab_test[ab_key] = value
+            if parser_defaults is not None:
+                default_val = parser_defaults.get(cli_key)
+                if value == default_val:
+                    continue
+            elif value is None:
+                continue
+            result.ab_test[ab_key] = value
 
     # Сегментация
     if cli_args.get("segment"):
