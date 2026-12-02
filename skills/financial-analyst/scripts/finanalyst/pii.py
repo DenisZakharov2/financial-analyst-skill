@@ -240,9 +240,9 @@ def _detect_series_pii_type(series: pd.Series, col_name: str) -> tuple[str | Non
 
     # «Безопасное» имя колонки не отменяет сканирование значений.
     # Колонка region, заполненная email, должна быть найдена.
-    if norm_col in SAFE_CODE_COLUMNS:
-        # Продолжаем сканирование содержимого ниже
-        pass
+    # Но для таких колонок пропускаем проверки с высоким ложноположительным
+    # срабатыванием (ФИО на названиях продуктов и т.п.).
+    is_safe_col = norm_col in SAFE_CODE_COLUMNS
 
     # Сэмпл до 500 значений по всей колонке, а не только голова и хвост:
     # блок ПДн в середине таблицы тоже должен находиться. Сэмпл детерминирован
@@ -265,9 +265,10 @@ def _detect_series_pii_type(series: pd.Series, col_name: str) -> tuple[str | Non
 
     # ФИО: сигнал слабее (два слова могут быть техническим кодом), поэтому порог
     # выше — 10 % совпадений в выборке.
-    fio_hits = int(sum(bool(FIO_RU_RE.match(x)) for x in sample))
-    if fio_hits >= _fio_threshold(len(sample)):
-        return "fio_ru", fio_hits
+    if not is_safe_col:
+        fio_hits = int(sum(bool(FIO_RU_RE.match(x)) for x in sample))
+        if fio_hits >= _fio_threshold(len(sample)):
+            return "fio_ru", fio_hits
 
     card_hits = int(sum(is_valid_luhn_card(x) for x in sample))
     if card_hits >= _checksum_threshold(len(sample)):
