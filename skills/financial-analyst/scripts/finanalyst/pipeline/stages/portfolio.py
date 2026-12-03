@@ -56,6 +56,7 @@ def _stage_portfolio(p: _Pipeline) -> None:
         )
 
     p.metrics_payload["sections"]["portfolio"] = {
+        "totals": totals,
         "metrics": metrics,
         "rows": records(frame),
     }
