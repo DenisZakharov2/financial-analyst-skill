@@ -61,7 +61,7 @@ def assert_consistent(
     Raises:
         ValueError: If the values don't match within tolerance
     """
-    if numerator is None or denominator in (None, 0):
+    if numerator is None or denominator is None or denominator == 0:
         return
 
     expected = numerator / denominator * scale
