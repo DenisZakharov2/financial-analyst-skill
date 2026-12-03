@@ -56,8 +56,8 @@ def _stage_pension(p: _Pipeline) -> None:
 
     drift = allocation_drift(pension)
 
-    metrics = {"period_return": ret["value"]}
-    explanation = {"period_return": ret["explanation"]}
+    metrics = {"holding_period_return": ret["value"]}
+    explanation = {"holding_period_return": ret["explanation"]}
     if sharpe.get("available"):
         metrics["sharpe_ratio"] = sharpe["value"]
         explanation["sharpe_ratio"] = sharpe["explanation"]
@@ -99,7 +99,7 @@ def _stage_pension(p: _Pipeline) -> None:
         "explanations": explanation,
     }
 
-    p.headline.append(headline_row("Доходность портфеля", ret["value"] * 100, "%", "pension", digits=1))
+    p.headline.append(headline_row("Держательная доходность", ret["value"] * 100, "%", "pension", digits=1))
     if sharpe.get("available"):
         p.headline.append(headline_row("Шарп (аннуализ.)", sharpe["value"], "", "pension", digits=2))
     if tracking is not None and tracking.get("available"):

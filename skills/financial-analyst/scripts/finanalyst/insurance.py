@@ -1,8 +1,12 @@
-"""Метрики для страховщиков: Loss Ratio и Combined Ratio.
+"""Метрики для страховщиков: Written Loss Ratio и Combined Ratio.
 
 Данные — опциональная таблица ``insurance_policies`` (см.
 ``references/data-dictionary.md``). Модуль подключается флагом ``--insurance``
 и не влияет на остальной конвейер: без таблицы стадия молча пропускается.
+
+Важно: «Loss Ratio» здесь — **written loss ratio** (убытки / застрахованная премия),
+а не заработанная (earned). True loss ratio требует заработанной премии,
+которой в выгрузке нет.
 """
 
 from __future__ import annotations
@@ -10,19 +14,19 @@ from __future__ import annotations
 import pandas as pd
 
 
-def loss_ratio(policies: pd.DataFrame | None, claims: pd.DataFrame | None = None) -> dict:
-    """Loss Ratio = сумма убытков / сумма заработанной премии.
+def written_loss_ratio(policies: pd.DataFrame | None, claims: pd.DataFrame | None = None) -> dict:
+    """Written Loss Ratio = сумма убытков / сумма застрахованной премии.
 
     Убытки берутся из отдельной таблицы ``insurance_claims``, если она есть,
     иначе — из колонки ``claim_amount`` самой таблицы полисов.
     """
-    unavailable = {"name": "loss_ratio", "available": False, "value": None,
+    unavailable = {"name": "written_loss_ratio", "available": False, "value": None,
                    "formatted_value": "—"}
     if policies is None or policies.empty or "premium" not in policies.columns:
         return {**unavailable,
                 "assumption": "Нет таблицы insurance_policies или колонки premium."}
 
-    earned = float(pd.to_numeric(policies["premium"], errors="coerce").sum())
+    written = float(pd.to_numeric(policies["premium"], errors="coerce").sum())
 
     if claims is not None and not claims.empty and "claim_amount" in claims.columns:
         claims_sum = float(pd.to_numeric(claims["claim_amount"], errors="coerce").sum())
@@ -34,19 +38,19 @@ def loss_ratio(policies: pd.DataFrame | None, claims: pd.DataFrame | None = None
         return {**unavailable,
                 "assumption": "Нет колонки claim_amount — сумма убытков неизвестна."}
 
-    if not earned:
-        return {**unavailable, "assumption": "Нулевая премия — Loss Ratio не определён."}
+    if not written:
+        return {**unavailable, "assumption": "Нулевая премия — Written Loss Ratio не определён."}
 
-    value = claims_sum / earned
+    value = claims_sum / written
     return {
-        "name": "loss_ratio",
+        "name": "written_loss_ratio",
         "available": True,
         "value": value,
         "formatted_value": f"{value:.1%}",
         "explanation": {
             "formula": "sum(claim_amount) / sum(premium)",
             "numerator": claims_sum,
-            "denominator": earned,
+            "denominator": written,
             "source_tables": source_tables,
         },
     }

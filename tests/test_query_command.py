@@ -8,7 +8,8 @@
 - JSON output — валидный JSON со всеми обязательными ключами
 - текстовый output — содержит метрику и формулу
 - PAR 10% фикстура: value == 0.1, formatted == "10.00%"
-- loss_ratio 45%: value == 0.45, formatted == "45.00%", metric == "loss_ratio"
+- written_loss_ratio 45%: value == 0.45, formatted == "45.00%", metric == "written_loss_ratio"
+- holding_period_return: metric == "holding_period_return"
 """
 
 from __future__ import annotations
@@ -178,9 +179,9 @@ class TestQueryUnits:
         assert expl["denominator"] == pytest.approx(100)
         assert expl.get("scale", 1) == pytest.approx(1)
 
-    def test_loss_ratio_45_percent_not_4500(self, tmp_path):
-        """Loss ratio 45%: value == 0.45, formatted == '45.00%', metric == 'loss_ratio'."""
-        # Создаем минимальные таблицы для insurance_loss_ratio
+    def test_written_loss_ratio_45_percent_not_4500(self, tmp_path):
+        """Written loss ratio 45%: value == 0.45, formatted == '45.00%', metric == 'written_loss_ratio'."""
+        # Создаем минимальные таблицы для insurance_written_loss_ratio
         policies = tmp_path / "insurance_policies.csv"
         policies.write_text(
             "policy_id,premium,product_code\n"
@@ -195,16 +196,16 @@ class TestQueryUnits:
             "c2,p2,90\n",
             encoding="utf-8",
         )
-        code, stdout, stderr = _run_query(str(tmp_path), "loss_ratio", json_out=True)
+        code, stdout, stderr = _run_query(str(tmp_path), "written_loss_ratio", json_out=True)
         assert code == 0, stderr
         data = json.loads(stdout)
         assert data["value"] == pytest.approx(0.45)
         assert data["formatted"] == "45.00%"
-        assert data["metric"] == "loss_ratio"
+        assert data["metric"] == "written_loss_ratio"
         assert data["unit"] == "ratio"
 
-    def test_pension_return_keeps_name(self, tmp_path):
-        """pension_return не переименовывается в period_return."""
+    def test_holding_period_return_keeps_name(self, tmp_path):
+        """holding_period_return не переименовывается в period_return."""
         pension = tmp_path / "pension_portfolio.csv"
         pension.write_text(
             "account_id,period,market_value\n"
@@ -214,10 +215,10 @@ class TestQueryUnits:
             "b,2024-02,210\n",
             encoding="utf-8",
         )
-        code, stdout, stderr = _run_query(str(tmp_path), "pension_return", json_out=True)
+        code, stdout, stderr = _run_query(str(tmp_path), "holding_period_return", json_out=True)
         assert code == 0, stderr
         data = json.loads(stdout)
-        assert data["metric"] == "pension_return"
+        assert data["metric"] == "holding_period_return"
         assert data["value"] is not None
 
 

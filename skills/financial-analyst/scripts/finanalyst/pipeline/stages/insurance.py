@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from ...insurance import combined_ratio, frequency_severity, loss_ratio, reserve_coverage
+from ...insurance import combined_ratio, frequency_severity, reserve_coverage, written_loss_ratio
 from ..pipeline import _Pipeline
 from ..utils import headline_row
 
@@ -29,13 +29,13 @@ def _stage_insurance(p: _Pipeline) -> None:
         return
 
     claims = p.tables.get("insurance_claims")
-    lr = loss_ratio(policies, claims)
+    lr = written_loss_ratio(policies, claims)
     if not lr.get("available"):
         p.warnings.append(f"Страховые метрики: {lr.get('assumption')}")
         return
 
-    metrics = {"loss_ratio": lr["value"]}
-    explanation = {"loss_ratio": lr["explanation"]}
+    metrics = {"written_loss_ratio": lr["value"]}
+    explanation = {"written_loss_ratio": lr["explanation"]}
 
     er = _expense_ratio(policies)
     combined_value = None

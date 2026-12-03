@@ -17,7 +17,7 @@ from .insurance import (
     frequency_severity as insurance_frequency_severity,
 )
 from .insurance import (
-    loss_ratio as insurance_loss_ratio,
+    written_loss_ratio as insurance_written_loss_ratio,
 )
 from .metrics import (
     finance_summary,
@@ -28,7 +28,7 @@ from .pension import (
     allocation_drift as pension_allocation_drift,
 )
 from .pension import (
-    portfolio_return as pension_period_return,
+    portfolio_return as pension_holding_period_return,
 )
 from .pension import (
     tracking_error as pension_tracking_error,
@@ -279,25 +279,25 @@ def _ltv_cac(tables: dict) -> MetricResult:
 # ---------------------------------------------------------------------------
 
 @registry.register(
-    "loss_ratio",
+    "written_loss_ratio",
     unit="ratio",
     formula="sum(claim_amount) / sum(premium)",
     source_tables=["insurance_policies", "insurance_claims"],
     source_columns=["premium", "claim_amount"],
     grain="snapshot",
-    contract_link="references/metric-contracts.md#loss-ratio",
-    description="Убыточность (сумма убытков к сумме премий).",
+    contract_link="references/metric-contracts.md#written-loss-ratio",
+    description="Убыточность по застрахованной премии (сумма убытков к сумме застрахованной премии). True loss ratio использует заработанную премию.",
 )
-def _loss_ratio(tables: dict) -> MetricResult:
+def _written_loss_ratio(tables: dict) -> MetricResult:
     policies = tables.get("insurance_policies")
     claims = tables.get("insurance_claims")
     if policies is None:
-        return _wrap_result("loss_ratio", None, None, unit="ratio")
-    result = insurance_loss_ratio(policies, claims)
+        return _wrap_result("written_loss_ratio", None, None, unit="ratio")
+    result = insurance_written_loss_ratio(policies, claims)
     if not result.get("available"):
-        return _wrap_result("loss_ratio", None, None, unit="ratio")
+        return _wrap_result("written_loss_ratio", None, None, unit="ratio")
     return _wrap_result(
-        "loss_ratio", result["value"], result["explanation"], unit="ratio"
+        "written_loss_ratio", result["value"], result["explanation"], unit="ratio"
     )
 
 
@@ -357,27 +357,27 @@ def _severity(tables: dict) -> MetricResult:
 # ---------------------------------------------------------------------------
 
 @registry.register(
-    "pension_return",
+    "holding_period_return",
     unit="ratio",
-    formula="holding_period_return от рыночной стоимости портфеля",
+    formula="(market_value_end / market_value_start) - 1",
     source_tables=["pension_portfolio"],
     source_columns=["market_value", "period"],
     grain="snapshot",
-    contract_link="references/metric-contracts.md#pension-return",
-    description="Держательная доходность портфеля НПФ.",
+    contract_link="references/metric-contracts.md#holding-period-return",
+    description="Простая держательная доходность (end/start - 1). Не учитывает потоки пополнения/снятия. True pension return требует cash flows.",
 )
-def _pension_return(tables: dict) -> MetricResult:
+def _holding_period_return(tables: dict) -> MetricResult:
     pension = tables.get("pension_portfolio")
     if pension is None or "market_value" not in pension.columns:
-        return _wrap_result("pension_return", None, None, unit="ratio")
+        return _wrap_result("holding_period_return", None, None, unit="ratio")
     totals = pension.copy()
     totals["market_value"] = pd.to_numeric(totals["market_value"], errors="coerce")
     series = totals.groupby("period")["market_value"].sum().sort_index()
-    result = pension_period_return(series)
+    result = pension_holding_period_return(series)
     if not result.get("available"):
-        return _wrap_result("pension_return", None, None, unit="ratio")
+        return _wrap_result("holding_period_return", None, None, unit="ratio")
     return _wrap_result(
-        "pension_return", result["value"], result["explanation"], unit="ratio"
+        "holding_period_return", result["value"], result["explanation"], unit="ratio"
     )
 
 

@@ -62,8 +62,8 @@ def test_builtin_registry_has_core_metrics():
     expected = {
         "par_30", "par_60", "par_90", "nim",
         "cac", "arpu", "ltv_gross", "ltv_cac",
-        "loss_ratio", "frequency", "severity",
-        "pension_return", "tracking_error", "allocation_drift",
+        "written_loss_ratio", "frequency", "severity",
+        "holding_period_return", "tracking_error", "allocation_drift",
     }
     assert expected.issubset(set(registry.list()))
 

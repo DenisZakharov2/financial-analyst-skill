@@ -302,7 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Subcommands для агентов (P1-2: команда query) ---
     sub = parser.add_subparsers(dest="command")
     query_p = sub.add_parser("query", help="Точечный запрос метрики (для агентов)")
-    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac, loss_ratio, frequency, severity, pension_return, tracking_error, allocation_drift")
+    query_p.add_argument("--metric", required=True, help="Имя метрики: par_30, par_60, par_90, nim, cac, arpu, ltv_gross, ltv_cac, written_loss_ratio, frequency, severity, holding_period_return, tracking_error, allocation_drift")
     query_p.add_argument("--data-dir", type=Path, required=True, help="Каталог с CSV/Excel")
     query_p.add_argument("--filter", action="append", default=[], metavar="KEY=VALUE",
                          help="Фильтр KEY=VALUE (можно указать несколько раз)")

@@ -148,7 +148,7 @@ def test_cli_insurance_gains_frequency_and_severity_without_losing_old_keys(tmp_
 
     assert code == 0, log
     insurance = metrics["sections"]["insurance"]["metrics"]
-    assert insurance["loss_ratio"] == pytest.approx(700 / 3000)  # старый ключ не тронут
+    assert insurance["written_loss_ratio"] == pytest.approx(700 / 3000)
     assert insurance["frequency"] == pytest.approx(2 / 3)
     assert insurance["severity"] == pytest.approx(350.0)
 
@@ -166,7 +166,7 @@ def test_cli_pension_gains_tracking_error_and_allocation_drift(tmp_path):
 
     assert code == 0, log
     pension = metrics["sections"]["pension"]["metrics"]
-    assert "period_return" in pension  # старые ключи не тронуты
+    assert "holding_period_return" in pension
     assert "sharpe_ratio" in pension
     assert pension["tracking_error"] > 0
     # bonds: 0.8 → 830/1130, stocks: 0.2 → 300/1130; сдвиг 0.0655 в обе стороны
@@ -197,7 +197,7 @@ def test_query_serves_new_metrics_alongside_old_ones(tmp_path):
     assert payload["metric"] == "frequency"
     assert payload["value"] == pytest.approx(0.5)
 
-    code, payload, log = _run_query(data_dir, "loss_ratio")
+    code, payload, log = _run_query(data_dir, "written_loss_ratio")
     assert code == 0, log
     assert payload is not None
     assert payload["value"] == pytest.approx(0.25)  # 50 / 200 премии — доля (0.25 = 25%)
