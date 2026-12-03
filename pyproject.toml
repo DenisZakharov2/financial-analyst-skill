@@ -38,7 +38,7 @@ streamlit = ["streamlit>=1.35,<2", "plotly>=5.22,<6"]
 
 [tool.setuptools]
 package-dir = {"" = "skills/financial-analyst/scripts"}
-packages = ["finanalyst", "finanalyst.adapters", "finanalyst.metrics", "finanalyst.security_utils"]
+packages = ["finanalyst", "finanalyst.adapters", "finanalyst.metrics"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
