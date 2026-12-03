@@ -84,8 +84,6 @@ def retention_curves(
     if has_balance := "balance" in work.columns:
         work["balance"] = pd.to_numeric(work["balance"], errors="coerce")
 
-    horizon = max(_ym_to_int(ym) for ym in starts) + max_age
-
     client_months: dict[object, set[int]] = {}
     for _, row in work.iterrows():
         open_ym = _period_ym(row["open_date"]) if has_open else None
@@ -98,8 +96,10 @@ def retention_curves(
             close_ym = _period_ym(row["close_date"])
         month = _ym_to_int(open_ym)
         close_n = _ym_to_int(close_ym) if close_ym is not None else None
+        # Track each client only up to their own start + max_age (not global max start)
+        client_horizon = month + max_age
         months = client_months.setdefault(row["client_id"], set())
-        while month <= horizon:
+        while month <= client_horizon:
             months.add(month)
             if close_n is not None and month >= close_n:
                 break

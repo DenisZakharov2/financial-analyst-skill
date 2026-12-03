@@ -115,14 +115,12 @@ def migration_matrix(
     joined = pd.DataFrame({"base_bucket": base_client, "target_bucket": target_client}).dropna()
 
     if mode == "balance":
-        # For balance mode, aggregate balance per client per snapshot then assign bucket
-        base_prep.groupby("client_id")["balance"].sum()
-        target_prep.groupby("client_id")["balance"].sum()
-
-        base_bal_bucket = base_prep.assign(balance=base_prep["balance"]).groupby("client_id").apply(
+        # For balance mode, aggregate balance per client per snapshot then assign bucket.
+        # Use base weight for row normalization.
+        base_bal_bucket = base_prep.groupby("client_id").apply(
             lambda g: max(g["par_bucket"], key=lambda b: {b: i for i, b in enumerate(buckets)}.get(b, -1))
         )
-        target_bal_bucket = target_prep.assign(balance=target_prep["balance"]).groupby("client_id").apply(
+        target_bal_bucket = target_prep.groupby("client_id").apply(
             lambda g: max(g["par_bucket"], key=lambda b: {b: i for i, b in enumerate(buckets)}.get(b, -1))
         )
 
@@ -165,7 +163,7 @@ def migration_matrix(
 
 
 def vintage_analysis(
-    portfolio: pd.DataFrame,
+    portfolio: pd.DataFrame | None,
     clients: pd.DataFrame | None = None,
     as_of: str | pd.Timestamp | None = None,
 ) -> pd.DataFrame:
@@ -253,15 +251,15 @@ def vintage_analysis(
         "balance": grouped["balance"].sum(min_count=1),
     })
 
-    # Delinquency shares
+    # Delinquency shares (ratios 0.0-1.0, not percentages)
     total_bal = result["balance"].replace(0, np.nan)
     for days, col in [(30, "par30_pct"), (60, "par60_pct"), (90, "par90_pct")]:
         overdue = df[df["dpd"] >= days].groupby("vintage")["balance"].sum()
-        result[col] = (overdue.reindex(result.index).fillna(0) / total_bal * 100).round(2)
+        result[col] = (overdue.reindex(result.index).fillna(0) / total_bal).round(4)
 
-    # Active rate: accounts with balance > 0 and not closed
+    # Active rate: ratio of accounts with balance > 0 and not closed (0.0-1.0)
     active = df[(df["balance"] > 0) & (df["is_active"])].groupby("vintage").size()
-    result["active_rate"] = (active.reindex(result.index).fillna(0) / result["accounts"] * 100).round(2)
+    result["active_rate"] = (active.reindex(result.index).fillna(0) / result["accounts"]).round(4)
 
     # Sort by vintage
     result = result.sort_index()

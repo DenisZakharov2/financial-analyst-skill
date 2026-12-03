@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "financial-analyst" / "scripts"
@@ -162,3 +163,75 @@ def test_migration_report_files_created(tmp_path):
     assert result.returncode == 0, result.stderr or result.stdout
     assert (out_dir / "financial_analyst_report.docx").exists()
     assert (out_dir / "financial_analyst_report.xlsx").exists()
+
+
+# --- Unit tests for migration_matrix ---
+
+def test_migration_matrix_balance_mode_weights_by_balance():
+    """Balance mode: клиент с большим балансом весит больше в нормализации строк."""
+    from finanalyst.migration import _prepare_snapshot, migration_matrix
+
+    base = pd.DataFrame({
+        "client_id": ["C1", "C2", "C3"],
+        "dpd": [0, 45, 0],
+        "balance": [1000.0, 100.0, 100.0],
+        "open_date": ["2024-01-01"] * 3,
+        "close_date": [None, None, None],
+    })
+    target = pd.DataFrame({
+        "client_id": ["C1", "C2", "C3"],
+        "dpd": [45, 0, 0],
+        "balance": [1000.0, 100.0, 100.0],
+        "open_date": ["2024-01-01"] * 3,
+        "close_date": [None, None, None],
+    })
+    base_prep = _prepare_snapshot(base)
+    target_prep = _prepare_snapshot(target)
+    matrix = migration_matrix(base_prep, target_prep, mode="balance")
+
+    # C1: current -> 30+ (balance 1000)
+    # C2: 30+ -> current (balance 100)
+    # C3: current -> current (balance 100)
+    # Row "current" base weight = 1000 + 100 = 1100 (C1 + C3)
+    #   current -> 30+: 1000/1100 = 90.91%
+    #   current -> current: 100/1100 = 9.09%
+    # Row "30+" base weight = 100 (C2)
+    #   30+ -> current: 100/100 = 100%
+    current_row = matrix.loc["current"]
+    assert current_row["30+"] == pytest.approx(90.91, rel=0.01)
+    assert current_row["current"] == pytest.approx(9.09, rel=0.01)
+    clients_row = matrix.loc["30+"]
+    assert clients_row["current"] == pytest.approx(100.0, rel=0.01)
+
+
+def test_migration_matrix_clients_mode_weights_by_count():
+    """Clients mode: каждый клиент весит 1 независимо от баланса."""
+    from finanalyst.migration import _prepare_snapshot, migration_matrix
+
+    base = pd.DataFrame({
+        "client_id": ["C1", "C2", "C3"],
+        "dpd": [0, 45, 0],
+        "balance": [10000.0, 100.0, 100.0],
+        "open_date": ["2024-01-01"] * 3,
+        "close_date": [None, None, None],
+    })
+    target = pd.DataFrame({
+        "client_id": ["C1", "C2", "C3"],
+        "dpd": [45, 0, 0],
+        "balance": [10000.0, 100.0, 100.0],
+        "open_date": ["2024-01-01"] * 3,
+        "close_date": [None, None, None],
+    })
+    base_prep = _prepare_snapshot(base)
+    target_prep = _prepare_snapshot(target)
+    matrix = migration_matrix(base_prep, target_prep, mode="clients")
+
+    # C1: current -> 30+ (1 client)
+    # C2: 30+ -> current (1 client)
+    # C3: current -> current (1 client)
+    # Row "current": 2 clients (C1, C3)
+    #   current -> 30+: 1/2 = 50%
+    #   current -> current: 1/2 = 50%
+    current_row = matrix.loc["current"]
+    assert current_row["30+"] == pytest.approx(50.0)
+    assert current_row["current"] == pytest.approx(50.0)

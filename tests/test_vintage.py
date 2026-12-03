@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import pytest
+from finanalyst.migration import vintage_analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "financial-analyst" / "scripts"
@@ -71,7 +73,7 @@ def test_vintage_sum_balance_matches_portfolio_total(tmp_path):
 
 
 def test_vintage_par_columns_range(tmp_path):
-    """PAR percentages are in valid range [0, 100] or null."""
+    """PAR значения — доли (0.0-1.0), не проценты (0-100)."""
     data_dir = _sample_copy(tmp_path)
     payload = _run(data_dir, tmp_path / "out", "--vintage")
 
@@ -80,18 +82,18 @@ def test_vintage_par_columns_range(tmp_path):
         for col in ["par30_pct", "par60_pct", "par90_pct"]:
             val = row[col]
             if val is not None:
-                assert 0.0 <= val <= 100.0, f"{col}={val} out of range"
+                assert 0.0 <= val <= 1.0, f"{col}={val} не доля (0.0-1.0)"
 
 
 def test_vintage_active_rate_range(tmp_path):
-    """active_rate in valid range [0, 100]."""
+    """active_rate — доля (0.0-1.0), не процент (0-100)."""
     data_dir = _sample_copy(tmp_path)
     payload = _run(data_dir, tmp_path / "out", "--vintage")
 
     rows = payload["sections"]["vintage"]["rows"]
     for row in rows:
         val = row["active_rate"]
-        assert 0.0 <= val <= 100.0, f"active_rate={val} out of range"
+        assert 0.0 <= val <= 1.0, f"active_rate={val} не доля (0.0-1.0)"
 
 
 def test_vintage_monotonic_months(tmp_path):
@@ -170,3 +172,59 @@ def test_vintage_with_delinquent_accounts(tmp_path):
     rows = payload["sections"]["vintage"]["rows"]
     jan_row = next(r for r in rows if r["vintage"] == "2024-01")
     assert jan_row["par30_pct"] > 0, "Expected PAR30 > 0 for delinquent vintage"
+
+
+# --- Unit tests for vintage_analysis (direct function calls) ---
+
+def test_vintage_analysis_returns_ratios_not_percentages():
+    """PAR и active_rate — доли (0.0-1.0), не проценты (0-100)."""
+    df = pd.DataFrame({
+        "open_date": ["2024-01-10"],
+        "client_id": ["C1"],
+        "balance": [100.0],
+        "dpd": [45],
+        "close_date": [None],
+    })
+    result = vintage_analysis(df)
+    row = result.loc["2024-01"]
+    assert row["par30_pct"] == pytest.approx(1.0)
+    assert row["par30_pct"] <= 1.0
+    assert row["active_rate"] == pytest.approx(1.0)
+    assert row["active_rate"] <= 1.0
+
+
+def test_vintage_analysis_par_monotonicity():
+    """par30_pct >= par60_pct >= par90_pct для каждой винтажи."""
+    df = pd.DataFrame({
+        "open_date": ["2024-01-10"] * 4,
+        "client_id": ["C1", "C2", "C3", "C4"],
+        "balance": [250.0] * 4,
+        "dpd": [0, 45, 75, 120],
+        "close_date": [None] * 4,
+    })
+    result = vintage_analysis(df)
+    row = result.loc["2024-01"]
+    assert row["par30_pct"] >= row["par60_pct"] >= row["par90_pct"]
+    # PAR30: все 4 счета с dpd>=30 (45,75,120) → 750/1000 = 0.75
+    assert row["par30_pct"] == pytest.approx(0.75)
+    # PAR60: 2 счета (75,120) → 500/1000 = 0.5
+    assert row["par60_pct"] == pytest.approx(0.5)
+    # PAR90: 1 счет (120) → 250/1000 = 0.25
+    assert row["par90_pct"] == pytest.approx(0.25)
+
+
+def test_vintage_analysis_empty_portfolio():
+    """Пустой портфель — пустой DataFrame с правильными колонками."""
+    result = vintage_analysis(None)
+    assert result.empty
+    assert list(result.columns) == [
+        "accounts", "clients", "balance", "par30_pct", "par60_pct",
+        "par90_pct", "active_rate",
+    ]
+
+
+def test_vintage_analysis_no_open_date():
+    """Без колонки open_date — пустой результат."""
+    df = pd.DataFrame({"balance": [100.0], "dpd": [0]})
+    result = vintage_analysis(df)
+    assert result.empty
