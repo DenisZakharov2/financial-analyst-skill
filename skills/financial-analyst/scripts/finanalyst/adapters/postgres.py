@@ -71,6 +71,13 @@ class PostgresConfig:
         )
 
     @property
+    def dsn(self) -> str:
+        """DSN для SQLAlchemy (обратная совместимость, пароль в открытом виде)."""
+        if self.password:
+            return f"postgresql+psycopg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
+        return f"postgresql+psycopg://{self.user}@{self.host}:{self.port}/{self.database}"
+
+    @property
     def async_url(self) -> URL:
         """URL для asyncpg."""
         return URL.create(
@@ -81,6 +88,13 @@ class PostgresConfig:
             port=self.port,
             database=self.database,
         )
+
+    @property
+    def async_dsn(self) -> str:
+        """DSN для asyncpg (обратная совместимость, пароль в открытом виде)."""
+        if self.password:
+            return f"postgresql://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
+        return f"postgresql://{self.user}@{self.host}:{self.port}/{self.database}"
 
 
 def _config_from_env() -> PostgresConfig:
