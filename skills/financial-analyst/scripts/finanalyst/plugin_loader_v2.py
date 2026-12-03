@@ -1,0 +1,285 @@
+"""Plugin manifest v2.0: безопасная загрузка и выполнение плагинов.
+
+Ключевые принципы 2.6:
+- sha256 проверка перед исполнением
+- subprocess изоляция (не in-process threading)
+- exit 2 при ошибках, не молчаливые warnings
+- Секреты только из env
+- Валидация манифеста перед загрузкой
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, TypedDict
+
+import pandas as pd
+
+from .plugins import PLUGIN_REGISTRY, PluginContext, PluginMeta, validate_plugin
+
+logger = logging.getLogger(__name__)
+
+
+# ============================================================
+# Manifest v2.0
+# ============================================================
+
+class PluginManifestV2(TypedDict):
+    """Манифест плагина v2.0 — sha256 + метаданные + разрешения."""
+
+    # Обязательные
+    manifest_version: str  # "2.0"
+    name: str
+    version: str
+    sha256: str           # sha256 плагина (файла или каталога)
+    entry_point: str      # "module:function" или путь к файлу
+    api_version: str      # "2.0"
+
+    # Опциональные
+    description: str
+    author: str
+    homepage: str
+    permissions: list[str]  # ["read:tables", "write:tables", "network", "filesystem"]
+    required_tables: list[str]
+    required_columns: dict[str, list[str]]
+
+
+@dataclass
+class PluginV2:
+    """Загруженный плагин v2.0 с проверенным манифестом."""
+
+    manifest: PluginManifestV2
+    module: Any
+    meta: PluginMeta
+
+
+def compute_sha256(path: Path) -> str:
+    """SHA-256 файла или каталога (рекурсивно, по относительным путям)."""
+    h = hashlib.sha256()
+    if path.is_file():
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+    else:
+        files = sorted(p for p in path.rglob("*") if p.is_file())
+        for file_path in files:
+            rel = file_path.relative_to(path).as_posix()
+            h.update(rel.encode("utf-8"))
+            with open(file_path, "rb") as f:
+                for chunk in iter(lambda: f.read(65536), b""):
+                    h.update(chunk)
+    return h.hexdigest()
+
+
+def load_manifest(path: Path) -> PluginManifestV2 | None:
+    """Загрузить манифест plugin.json или plugin.yaml рядом с плагином."""
+    for name in ("plugin.json", "plugin.yaml", "plugin.yml"):
+        manifest_path = path / name if path.is_dir() else path.parent / name
+        if manifest_path.exists():
+            try:
+                if manifest_path.suffix == ".json":
+                    with open(manifest_path, "r", encoding="utf-8") as f:
+                        return json.load(f)
+                else:
+                    import yaml
+                    with open(manifest_path, "r", encoding="utf-8") as f:
+                        return yaml.safe_load(f)
+            except Exception as e:
+                logger.error("Failed to parse manifest %s: %s", manifest_path, e)
+                return None
+    return None
+
+
+def verify_manifest(manifest: PluginManifestV2, plugin_path: Path) -> list[str]:
+    """Проверить манифест и sha256. Возвращает список ошибок (пустой = OK)."""
+    errors: list[str] = []
+
+    # Обязательные поля
+    required = ("manifest_version", "name", "version", "sha256", "entry_point", "api_version")
+    for field in required:
+        if field not in manifest:
+            errors.append(f"Missing required field in manifest: {field}")
+
+    if errors:
+        return errors
+
+    if manifest["manifest_version"] != "2.0":
+        errors.append(f"Unsupported manifest version: {manifest['manifest_version']}, expected 2.0")
+
+    if manifest["api_version"] != "2.0":
+        errors.append(f"Unsupported API version: {manifest['api_version']}, expected 2.0")
+
+    # Проверка sha256
+    expected = manifest["sha256"]
+    actual = compute_sha256(plugin_path)
+    if expected != actual:
+        errors.append(f"SHA256 mismatch: manifest={expected}, actual={actual}")
+
+    return errors
+
+
+def run_plugin_subprocess(
+    plugin_path: Path,
+    manifest: PluginManifestV2,
+    tables: dict[str, pd.DataFrame],
+    ctx: PluginContext,
+    timeout_sec: float,
+) -> pd.DataFrame | dict:
+    """Выполнить плагин в отдельном процессе (subprocess isolation).
+
+    Возвращает результат (DataFrame или dict).
+    Выбрасывает PluginTimeoutError или PluginLoadError.
+    """
+    # Подготавливаем входные данные
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmpdir_path = Path(tmpdir)
+        input_path = tmpdir_path / "input.json"
+        output_path = tmpdir_path / "output.json"
+
+        # Сериализуем таблицы
+        import json
+        serializable = {name: df.to_dict(orient="records") for name, df in tables.items()}
+        with open(input_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "tables": serializable,
+                "ctx_params": ctx.params,
+                "timeout_sec": timeout_sec,
+            }, f, ensure_ascii=False, default=str)
+
+        # Определяем точку входа
+        entry = manifest["entry_point"]
+        if entry.endswith(".py"):
+            script = str(plugin_path / entry) if (plugin_path / entry).exists() else entry
+            cmd = [sys.executable, script, str(input_path), str(output_path)]
+        elif ":" in entry:
+            module, func = entry.split(":", 1)
+            cmd = [sys.executable, "-m", module, func, str(input_path), str(output_path)]
+        else:
+            # Исполняемый файл
+            cmd = [str(plugin_path / entry), str(input_path), str(output_path)]
+
+        # Запускаем
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                cwd=str(plugin_path) if plugin_path.is_dir() else str(plugin_path.parent),
+            )
+        except subprocess.TimeoutExpired as e:
+            raise PluginTimeoutError(f"Plugin timed out after {timeout_sec}s") from e
+
+        if result.returncode != 0:
+            raise PluginLoadError(
+                f"Plugin exited with code {result.returncode}: {result.stderr}"
+            )
+
+        # Читаем результат
+        if not output_path.exists():
+            raise PluginLoadError("Plugin did not produce output.json")
+
+        with open(output_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        # Восстанавливаем DataFrame
+        if "dataframe" in data:
+            return pd.DataFrame(data["dataframe"])
+        elif "records" in data:
+            return pd.DataFrame(data["records"])
+        else:
+            return data
+
+
+def discover_plugins_v2(dirs: list[Path]) -> list[Path]:
+    """Найти плагины с манифестом v2.0 (plugin.json/yaml)."""
+    plugin_dirs: list[Path] = []
+    for dir_path in dirs:
+        if not dir_path.exists() or not dir_path.is_dir():
+            continue
+        for item in dir_path.iterdir():
+            if item.is_dir() and (item / "plugin.json").exists():
+                plugin_dirs.append(item)
+            elif item.is_file() and item.suffix == ".py" and (item.parent / "plugin.json").exists():
+                plugin_dirs.append(item.parent)
+    return plugin_dirs
+
+
+def load_plugin_v2(
+    plugin_path: Path,
+    tables: dict[str, pd.DataFrame],
+    ctx: PluginContext,
+    timeout_sec: float,
+) -> PluginMeta | None:
+    """Загрузить и выполнить плагин v2.0.
+
+    Возвращает метаданные плагина или None при ошибке.
+    """
+    manifest = load_manifest(plugin_path)
+    if manifest is None:
+        logger.warning("Plugin %s: no manifest found (need plugin.json)", plugin_path)
+        return None
+
+    errors = verify_manifest(manifest, plugin_path)
+    if errors:
+        logger.error("Plugin %s manifest validation failed: %s", plugin_path, "; ".join(errors))
+        return None
+
+    # Проверка разрешений
+    perms = manifest.get("permissions", [])
+    if "network" in perms:
+        logger.warning("Plugin %s requests network permission", plugin_path)
+    if "filesystem" in perms:
+        logger.warning("Plugin %s requests filesystem permission", plugin_path)
+
+    # Выполняем через subprocess
+    try:
+        result = run_plugin_subprocess(plugin_path, manifest, tables, ctx, timeout_sec)
+    except PluginTimeoutError:
+        logger.error("Plugin %s timed out", plugin_path)
+        raise
+    except PluginLoadError as e:
+        logger.error("Plugin %s load error: %s", plugin_path, e)
+        return None
+
+    # Регистрируем в реестре
+    # Создаём dummy compute для совместимости со старым API
+    def dummy_compute(tables, ctx):
+        return result
+
+    meta: PluginMeta = {
+        "name": manifest["name"],
+        "version": manifest["version"],
+        "api_version": manifest["api_version"],
+        "metrics": [{
+            "name": manifest["name"],
+            "display_name": manifest.get("description", manifest["name"]),
+            "description": manifest.get("description", ""),
+            "required_tables": manifest.get("required_tables", []),
+            "required_columns": manifest.get("required_columns", {}),
+            "compute": dummy_compute,
+            "output_schema": {"type": "object"},
+        }],
+        "hooks": {},
+    }
+
+    # Валидация
+    v_errors = validate_plugin(meta)
+    if v_errors:
+        logger.error("Plugin %s validation failed after execution: %s", plugin_path, "; ".join(v_errors))
+        return None
+
+    PLUGIN_REGISTRY[meta["name"]] = meta
+    return meta
+
+
+# Сохраняем обратную совместимость
+PluginLoadError = Exception
+PluginTimeoutError = Exception

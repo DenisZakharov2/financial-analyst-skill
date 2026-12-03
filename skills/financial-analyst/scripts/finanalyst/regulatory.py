@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from .credit_risk import CreditRiskConfig, calculate_credit_risk
+from .security_utils import write_xlsx_safe
 
 # ============================================================
 # Конфигурация регуляторных отчётов
@@ -673,7 +674,7 @@ def save_regulatory_reports(
                         if "items" in section_data:
                             df = pd.DataFrame(section_data["items"])
                             sheet_name = section_key[:31]  # Excel limit
-                            df.to_excel(writer, sheet_name=sheet_name, index=False)
+                            write_xlsx_safe(writer, sheet_name, df, index=False)
 
                 # Summary листы
                 for key in ["summary", "key_ratios", "capital_adequacy", "leverage_ratio",
@@ -687,7 +688,7 @@ def save_regulatory_reports(
                         else:
                             continue
                         sheet_name = key[:31]
-                        df.to_excel(writer, sheet_name=sheet_name, index=False)
+                        write_xlsx_safe(writer, sheet_name, df, index=False)
 
             saved[f"{report_key}_xlsx"] = xlsx_path
 

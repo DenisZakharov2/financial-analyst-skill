@@ -38,6 +38,8 @@ try:
 except ImportError:
     HAS_SQLALCHEMY = False
 
+from .security_utils import write_xlsx_safe
+
 try:
     from google.cloud import bigquery
     HAS_BIGQUERY = True
@@ -325,7 +327,7 @@ class XLSXExporter(BIExporter):
         path.parent.mkdir(parents=True, exist_ok=True)
 
         with pd.ExcelWriter(path, engine="openpyxl") as writer:
-            df.to_excel(writer, sheet_name="Data", index=False)
+            write_xlsx_safe(writer, "Data", df, index=False)
 
             # Настройка форматирования
             ws = writer.sheets["Data"]

@@ -55,6 +55,7 @@ from finanalyst.core import (  # noqa: E402
     _read_csv_flexible,
     discover_table_files,
 )
+from finanalyst.security_utils import write_csv_safe  # noqa: E402
 from finanalyst.visuals import build_dashboard, chart_forecast, chart_funnel, chart_portfolio  # noqa: E402
 
 # ============================================================
@@ -431,10 +432,11 @@ def display_dataframe_with_download(df: pd.DataFrame, name: str, key: str):
     with col1:
         st.dataframe(df, use_container_width=True, key=f"df_{key}")
     with col2:
-        csv = df.to_csv(index=False).encode("utf-8")
+        csv_str = write_csv_safe(df, None)
+        csv_bytes = csv_str.encode("utf-8")
         st.download_button(
             "📥 CSV",
-            csv,
+            csv_bytes,
             f"{name}.csv",
             "text/csv",
             key=f"dl_{key}",

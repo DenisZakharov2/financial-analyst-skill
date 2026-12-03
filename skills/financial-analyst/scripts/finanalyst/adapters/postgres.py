@@ -4,6 +4,7 @@
 - Чтение всех известных таблиц (KNOWN_TABLES) по именам
 - Параметры подключения через env/конфиг/флаги CLI
 - Чанковое чтение для больших таблиц (chunksize)
+- Безопасность: URL.create, quoting identifiers, no public execute()
 """
 
 from __future__ import annotations
@@ -16,10 +17,12 @@ from typing import Iterator
 import pandas as pd
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.engine.url import URL
 
 from ..core import KNOWN_TABLES, DataLoadError
 
 _SCHEMA_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
+_IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
 
 
 def _validate_schema(schema: str) -> str:
@@ -30,6 +33,13 @@ def _validate_schema(schema: str) -> str:
             "Разрешены только буквы, цифры и подчёркивание."
         )
     return schema
+
+
+def _quote_ident(ident: str) -> str:
+    """Квотировать идентификатор PostgreSQL (схему, таблицу, колонку)."""
+    if not _IDENT_RE.match(ident):
+        raise ValueError(f"Недопустимый идентификатор: {ident!r}")
+    return f'"{ident}"'
 
 
 @dataclass
@@ -49,14 +59,28 @@ class PostgresConfig:
             _validate_schema(self.schema)
 
     @property
-    def dsn(self) -> str:
-        """DSN для SQLAlchemy (sync engine)."""
-        return f"postgresql+psycopg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
+    def url(self) -> URL:
+        """SQLAlchemy URL object (безопасное построение DSN)."""
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.user,
+            password=self.password,
+            host=self.host,
+            port=self.port,
+            database=self.database,
+        )
 
     @property
-    def async_dsn(self) -> str:
-        """DSN для asyncpg (если понадобится асинхронное чтение)."""
-        return f"postgresql://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
+    def async_url(self) -> URL:
+        """URL для asyncpg."""
+        return URL.create(
+            drivername="postgresql",
+            username=self.user,
+            password=self.password,
+            host=self.host,
+            port=self.port,
+            database=self.database,
+        )
 
 
 def _config_from_env() -> PostgresConfig:
@@ -87,7 +111,7 @@ def _config_from_dict(data: dict) -> PostgresConfig:
 
 def create_engine_from_config(config: PostgresConfig) -> Engine:
     """Создать синхронный SQLAlchemy engine."""
-    return create_engine(config.dsn, pool_pre_ping=True)
+    return create_engine(config.url, pool_pre_ping=True)
 
 
 def load_tables_postgres(
@@ -106,7 +130,7 @@ def load_tables_postgres(
     with engine.connect() as conn:
         # Проверяем схему (валидирована regex — только безопасные символы)
         schema = _validate_schema(config.schema)
-        conn.execute(text(f'SET search_path TO "{schema}"'))
+        conn.execute(text(f'SET search_path TO {_quote_ident(schema)}'))
 
         # Получаем список таблиц в схеме
         result = conn.execute(
@@ -124,17 +148,18 @@ def load_tables_postgres(
                 continue
             if table_name not in existing_tables:
                 continue
+            q_table = _quote_ident(table_name)
             try:
                 if config.chunksize:
                     # Чанковое чтение — конкатенируем
                     chunks = pd.read_sql(
-                        f'SELECT * FROM "{table_name}"',
+                        f'SELECT * FROM {q_table}',
                         conn,
                         chunksize=config.chunksize,
                     )
                     df = pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
                 else:
-                    df = pd.read_sql(f'SELECT * FROM "{table_name}"', conn)
+                    df = pd.read_sql(f'SELECT * FROM {q_table}', conn)
                 tables[table_name] = df
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{table_name}: {type(exc).__name__}: {exc}")
@@ -160,7 +185,7 @@ def load_tables_postgres_streaming(
 
     with engine.connect() as conn:
         schema = _validate_schema(config.schema)
-        conn.execute(text(f'SET search_path TO "{schema}"'))
+        conn.execute(text(f'SET search_path TO {_quote_ident(schema)}'))
 
         # Проверяем существующие таблицы
         result = conn.execute(
@@ -179,9 +204,10 @@ def load_tables_postgres_streaming(
                 continue
             if table_name not in existing_tables:
                 continue
+            q_table = _quote_ident(table_name)
             try:
                 readers[table_name] = pd.read_sql(
-                    f'SELECT * FROM "{table_name}"',
+                    f'SELECT * FROM {q_table}',
                     conn,
                     chunksize=config.chunksize,
                 )

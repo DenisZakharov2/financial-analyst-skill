@@ -10,6 +10,7 @@ import pandas as pd
 
 from ... import __version__
 from ...metrics import build_insights
+from ...security_utils import write_csv_safe
 from ..pipeline import _Pipeline
 from ..utils import flat_values, flatten_metrics, headline_rows, json_ready
 
@@ -102,6 +103,9 @@ def _stage_metrics(p: _Pipeline) -> None:
         encoding="utf-8"
     )
 
-    pd.DataFrame(metric_rows, columns=["section", "metric", "dimension", "value"]).to_csv(
-        p.out_dir / "metrics.csv", index=False, encoding="utf-8-sig"
+    write_csv_safe(
+        pd.DataFrame(metric_rows, columns=["section", "metric", "dimension", "value"]),
+        p.out_dir / "metrics.csv",
+        index=False,
+        encoding="utf-8-sig",
     )
