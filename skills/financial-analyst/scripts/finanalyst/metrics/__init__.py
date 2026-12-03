@@ -450,19 +450,21 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
                             "кредит", "overdraft", "кредитная линия"}
             work_port = work_port[work_port["product_type"].isin(credit_types) |
                                   work_port["product_type"].isna()]
-        avg_assets = float(pd.to_numeric(work_port["balance"], errors="coerce").sum())
+        # Snapshot balance (point-in-time), not true average assets.
+        # True average assets would require daily balances over the period.
+        snapshot_assets = float(pd.to_numeric(work_port["balance"], errors="coerce").sum())
         months = max(_months_in_periods(raw_periods), 1) if raw_periods is not None else 1
-        if avg_assets and months:
+        if snapshot_assets and months:
             interest = float(col("interest_income").sum())
             funding = float(col("funding_cost").sum())
-            # NIM as ratio (not percentage): (interest - funding) / avg_assets * (12 / months)
+            # NIM as ratio (not percentage): (interest - funding) / snapshot_assets * (12 / months)
             scale = 12.0 / months
-            totals["nim"] = (interest - funding) / avg_assets * scale
+            totals["nim"] = (interest - funding) / snapshot_assets * scale
             totals["nim_months"] = months
             totals["explanations"]["nim"] = build_explanation(
-                "(interest_income - funding_cost) / avg_assets * (12 / months)",
+                "(interest_income - funding_cost) / snapshot_assets * (12 / months)",
                 numerator=interest - funding,
-                denominator=avg_assets,
+                denominator=snapshot_assets,
                 source_tables=["finance", "portfolio"],
                 source_columns=["interest_income", "funding_cost", "balance"],
                 grain="snapshot",

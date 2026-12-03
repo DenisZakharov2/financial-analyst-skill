@@ -161,12 +161,12 @@ def _par_90(tables: dict) -> MetricResult:
 @registry.register(
     "nim",
     unit="ratio",
-    formula="(interest_income - funding_cost) / avg_assets * (12 / months)",
+    formula="(interest_income - funding_cost) / snapshot_assets * (12 / months)",
     source_tables=["finance", "portfolio"],
     source_columns=["interest_income", "funding_cost", "balance"],
     grain="snapshot",
     contract_link="references/metric-contracts.md#nim",
-    description="Чистая процентная маржа (годовая, аннуализированная снимка).",
+    description="Чистая процентная маржа (годовая, аннуализированная снимка). Важно: знаменатель — снимок баланса (snapshot_assets), не средние активы за период. True average assets требуют ежедневных балансов.",
 )
 def _nim(tables: dict) -> MetricResult:
     finance = tables.get("finance")
