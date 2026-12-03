@@ -145,6 +145,7 @@ class IncrementalAggregator(ABC):
     total_balance: float = 0.0
     total_limit: float = 0.0
     par_buckets: dict[str, float] = {}
+    par_buckets_balance: dict[str, float] = {}
     currencies: dict[str, float] = {}
     statuses: dict[str, int] = {}
     product_codes_dict: dict[str, float] = {}
@@ -189,6 +190,7 @@ class PortfolioAggregator(IncrementalAggregator):
         self.total_balance = 0.0
         self.total_limit = 0.0
         self.par_buckets = defaultdict(float)
+        self.par_buckets_balance = defaultdict(float)
         self.dpds = []
         self.currencies = defaultdict(float)
         self.statuses = defaultdict(int)
@@ -207,6 +209,10 @@ class PortfolioAggregator(IncrementalAggregator):
         if "par_bucket" in chunk.columns:
             for bucket, count in chunk["par_bucket"].value_counts().items():
                 self.par_buckets[str(bucket)] += count
+            # Баланс по бакетам для balance-weighted PAR (как в batch _overall_par)
+            if "balance" in chunk.columns:
+                for bucket, bal in chunk.groupby("par_bucket")["balance"].sum().items():
+                    self.par_buckets_balance[str(bucket)] += float(bal)
 
         if "dpd" in chunk.columns:
             dpd_vals = pd.to_numeric(chunk["dpd"], errors="coerce").dropna()
@@ -235,6 +241,8 @@ class PortfolioAggregator(IncrementalAggregator):
 
         for k, v in other_port.par_buckets.items():
             self.par_buckets[k] += v
+        for k, v in other_port.par_buckets_balance.items():
+            self.par_buckets_balance[k] += v
         for k, v in other_port.currencies.items():
             self.currencies[k] += v
         for k, v in other_port.statuses.items():
@@ -244,19 +252,33 @@ class PortfolioAggregator(IncrementalAggregator):
 
     def finalize(self) -> dict[str, Any]:
         avg_dpd = self._dpd_sum / self._dpd_count if self._dpd_count > 0 else 0
-        par_30 = sum(v for k, v in self.par_buckets.items() if k in ("31-60", "61-90", "90+", "91-180", "180+"))
-        par_60 = sum(v for k, v in self.par_buckets.items() if k in ("61-90", "90+", "91-180", "180+"))
-        par_90 = sum(v for k, v in self.par_buckets.items() if k in ("90+", "91-180", "180+"))
+
+        # Balance-weighted PAR, как в batch _overall_par:
+        # PAR(days) = sum(balance where dpd >= days) / sum(balance)
+        # Buckets: "current" (<30), "30+" (30-59), "60+" (60-89), "90+" (>=90)
+        overdue_30_bal = sum(v for k, v in self.par_buckets_balance.items()
+                             if k in ("30+", "60+", "90+"))
+        overdue_60_bal = sum(v for k, v in self.par_buckets_balance.items()
+                             if k in ("60+", "90+"))
+        overdue_90_bal = sum(v for k, v in self.par_buckets_balance.items()
+                             if k in ("90+",))
+
+        total_bal = self.total_balance
+        par_30 = overdue_30_bal / total_bal if total_bal else 0.0
+        par_60 = overdue_60_bal / total_bal if total_bal else 0.0
+        par_90 = overdue_90_bal / total_bal if total_bal else 0.0
 
         return {
             "total_rows": self.total_rows,
             "total_balance": self.total_balance,
             "total_limit": self.total_limit,
             "avg_dpd": avg_dpd,
-            "par_30_pct": (par_30 / self.total_rows * 100) if self.total_rows > 0 else 0,
-            "par_60_pct": (par_60 / self.total_rows * 100) if self.total_rows > 0 else 0,
-            "par_90_pct": (par_90 / self.total_rows * 100) if self.total_rows > 0 else 0,
+            # Тот же формат, что и batch portfolio_summary: par30_pct как доля (0.10 = 10%)
+            "par30_pct": par_30,
+            "par60_pct": par_60,
+            "par90_pct": par_90,
             "par_buckets": dict(self.par_buckets),
+            "par_buckets_balance": dict(self.par_buckets_balance),
             "currencies": dict(self.currencies),
             "statuses": dict(self.statuses),
             "product_codes": dict(self.product_codes_dict),
@@ -786,12 +808,13 @@ class StreamingPipeline:
                     "total_balance": port.get("total_balance", 0),
                     "total_limit": port.get("total_limit", 0),
                     "avg_dpd": port.get("avg_dpd", 0),
-                    "par_30_pct": port.get("par_30_pct", 0),
-                    "par_60_pct": port.get("par_60_pct", 0),
-                    "par_90_pct": port.get("par_90_pct", 0),
+                    "par30_pct": port.get("par30_pct", 0),
+                    "par60_pct": port.get("par60_pct", 0),
+                    "par90_pct": port.get("par90_pct", 0),
                     "account_count": port.get("total_rows", 0),
                 },
                 "par_buckets": port.get("par_buckets", {}),
+                "par_buckets_balance": port.get("par_buckets_balance", {}),
                 "currencies": port.get("currencies", {}),
                 "product_codes": port.get("product_codes", {}),
             }
