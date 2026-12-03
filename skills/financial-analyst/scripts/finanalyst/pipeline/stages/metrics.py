@@ -5,6 +5,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from typing import Any
+
 import pandas as pd
 
 from ... import __version__
@@ -63,7 +65,7 @@ def _stage_metrics(p: _Pipeline) -> None:
     (p.out_dir / "metrics.json").write_text(metrics_text, encoding="utf-8")
 
     # --- run_manifest.json ---
-    manifest = {
+    manifest: dict[str, Any] = {
         "version": __version__,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "input_files_hash": _hash_dir(p.data_dir) if p.data_dir.exists() else "",
