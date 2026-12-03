@@ -73,18 +73,29 @@ def _stage_metrics(p: _Pipeline) -> None:
         "metrics": [],
     }
 
-    # Собираем metric_id со статусами из sections
+    # Собираем metric_id со статусами из sections (формат MetricResult 3.0: секции имеют ключ "metrics")
     for section_name, _, _ in p.sections:
         section = p.metrics_payload.get("sections", {}).get(section_name, {})
         if isinstance(section, dict):
-            totals = section.get("totals", {})
-            for key, val in totals.items():
-                if key.endswith("_pct") or key.endswith("_ratio") or key in ("nim", "cac", "arpu", "ltv_gross", "ltv_cac"):
+            # Новый формат: список MetricResult под ключом "metrics"
+            for metric_entry in section.get("metrics", []):
+                if isinstance(metric_entry, dict) and "metric" in metric_entry:
                     manifest["metrics"].append({
-                        "metric_id": key,
+                        "metric_id": metric_entry["metric"],
                         "section": section_name,
-                        "status": "ok" if val is not None else "insufficient_data",
+                        "status": metric_entry.get("status", "ok"),
                     })
+            # Старый формат: totals с par*_pct ключами (обратная совместимость)
+            totals = section.get("totals", {})
+            if totals:
+                for key, val in totals.items():
+                    if key.endswith("_pct") or key.endswith("_ratio") or key in ("nim", "cac", "arpu", "ltv_gross", "ltv_cac"):
+                        metric_id = key.replace("_pct", "").replace("_ratio", "")
+                        manifest["metrics"].append({
+                            "metric_id": metric_id,
+                            "section": section_name,
+                            "status": "ok" if val is not None else "insufficient_data",
+                        })
 
     (p.out_dir / "run_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False),

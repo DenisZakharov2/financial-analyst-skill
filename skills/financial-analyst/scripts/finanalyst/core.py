@@ -761,8 +761,10 @@ def validate_inputs(tables: dict[str, pd.DataFrame]) -> QualityReport:
         if "currency" in portfolio.columns:
             currencies = sorted(portfolio["currency"].dropna().astype(str).unique())
             if len(currencies) > 1:
-                report.warnings.append(
-                    "В портфеле несколько валют (%s): суммы не сопоставимы без курса." % ", ".join(currencies)
+                report.add(
+                    "portfolio_currency_multiple", False,
+                    f"В портфеле несколько валют ({', '.join(currencies)}): "
+                    f"суммы не сопоставимы без курса.",
                 )
         if "product_code" in portfolio.columns:
             total_rows = int(portfolio["product_code"].astype(str).str.strip().str.upper()
@@ -867,6 +869,22 @@ def validate_inputs(tables: dict[str, pd.DataFrame]) -> QualityReport:
 
     if not report.checks:
         report.add("inputs_present", False, "Не найдено ни одной известной таблицы")
+
+    # Валютный гейт (H2, 2.5): все таблицы с колонкой currency должны использовать
+    # одну валюту. Смешение валют без курса — блокирующая ошибка (exit 2).
+    all_currencies: set[str] = set()
+    for name, df in tables.items():
+        if df is None or "currency" not in df.columns:
+            continue
+        for cur in df["currency"].dropna().astype(str).unique():
+            all_currencies.add(cur.strip())
+    if len(all_currencies) > 1:
+        report.add(
+            "currency_mismatch", False,
+            f"Обнаружены разные валюты в исходных таблицах ({', '.join(sorted(all_currencies))}): "
+            f"суммы не сопоставимы без курса.",
+        )
+
     return report
 
 
