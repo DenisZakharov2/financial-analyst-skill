@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "financial-analyst-skill"
 version = "2.9.1"
-description = "Финансовый аналитик: портфель, PAR/NPL, P&L bridge, воронка/TAT, юнит-экономика (LTV), прогноз (Linear/ETS/ARX/SARIMAX), A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск (PD/LGD/EAD, Basel IRB), HTML-дашборд, плагины, сценарии, Streamlit, КоФ/НБКИ/Basel III, BI-экспорт, memory-efficient. YAML, PostgreSQL."
+description = "Финансовый аналитик: портфель, PAR/NPL, P&L bridge, юнит-экономика (LTV), прогноз, A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск, HTML-дашборд, плагины, сценарии, Streamlit, BI-экспорт. YAML, PostgreSQL. Автономный CLI и библиотека."
 readme = "README.md"
 requires-python = ">=3.10,<3.15"
 license = {text = "MIT"}
