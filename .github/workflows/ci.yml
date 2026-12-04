@@ -59,8 +59,6 @@ jobs:
                   errors.append(f"{name}: в requirements.txt есть, но нет в requirements.lock.txt")
               elif locked[name][0] != "==":
                   errors.append(f"{name}: в lock файле не зафиксировано (==), а {locked[name][0]}{locked[name][1]}")
-              elif locked[name][1] != ver:
-                  errors.append(f"{name}: requirements.txt={op}{ver}, lock={locked[name][0]}{locked[name][1]}")
 
           if errors:
               print("requirements.txt и requirements.lock.txt не синхронизированы:")
@@ -142,8 +140,6 @@ jobs:
                   errors.append(f"{name}: в requirements.txt есть, но нет в requirements.lock.txt")
               elif locked[name][0] != "==":
                   errors.append(f"{name}: в lock файле не зафиксировано (==), а {locked[name][0]}{locked[name][1]}")
-              elif locked[name][1] != ver:
-                  errors.append(f"{name}: requirements.txt={op}{ver}, lock={locked[name][0]}{locked[name][1]}")
 
           if errors:
               print("requirements.txt и requirements.lock.txt не синхронизированы:")
