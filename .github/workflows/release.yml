@@ -30,30 +30,29 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
-          BODY=$(python3 - "$VERSION" <<'PY'
+          python3 - "$VERSION" > "$RUNNER_TEMP/changelog_body.txt" <<'PY'
           import re, sys
           version = sys.argv[1]
           text = open("CHANGELOG.md", encoding="utf-8").read()
-          pattern = rf"##\s+{re.escape(version)}\s+[—-].*?\n(.*?)(?=\n## |\Z)"
+          pattern = rf"##\\s+{re.escape(version)}\\s+[—-].*?\\n(.*?)(?=\\n## |\\Z)"
           m = re.search(pattern, text, re.DOTALL)
           if m:
-              print(m.group(1).strip())
+              sys.stdout.write(m.group(1).strip())
           else:
-              print(f"Релиз {version}. См. CHANGELOG.md.")
+              sys.stdout.write(f"Релиз {version}. См. CHANGELOG.md.")
           PY
-          )
-          # Multiline body -> single escaped line for GITHUB_OUTPUT
-          BODY_ESC="${BODY//'%'/'%25'}"
-          BODY_ESC="${BODY_ESC//$'\n'/'%0A'}"
-          BODY_ESC="${BODY_ESC//$'\r'/'%0D'}"
-          echo "body=${BODY_ESC}" >> "$GITHUB_OUTPUT"
+          echo "CHANGELOG_BODY<<EOF" >> "$GITHUB_ENV"
+          cat "$RUNNER_TEMP/changelog_body.txt" >> "$GITHUB_ENV"
+          echo "EOF" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Release ${{ steps.version.outputs.version }}
-          body: ${{ steps.changelog.outputs.body }}
+          body: ${{ env.CHANGELOG_BODY }}
           draft: false
           prerelease: false
           generate_release_notes: false
