@@ -90,6 +90,30 @@ SAFE_CODE_COLUMNS: frozenset[str] = frozenset(
     }
 )
 
+# Суммовые финансовые поля — это метрики, а не ПДн. scan_pii не должен
+# пропускать их через conten-based проверки (карта/ИНН/СНИЛС): случайное
+# совпадение контрольной суммы не должно приводить к удалению колонки и
+# искажению суммы. Дефект C2 аудитора: ПДн-контроль не должен портить финансы.
+FINANCIAL_AMOUNT_COLUMNS: frozenset[str] = frozenset(
+    {
+        "balance",
+        "amount",
+        "interest_income",
+        "interest_expense",
+        "funding_cost",
+        "premium",
+        "claim_amount",
+        "revenue",
+        "cost",
+        "price",
+        "total",
+        "notional",
+        "principal",
+        "exposure",
+        "limit",
+    }
+)
+
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 PHONE_RU_RE = re.compile(
     r"^(?:\+7|7|8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}$"
@@ -237,6 +261,12 @@ def _detect_series_pii_type(series: pd.Series, col_name: str) -> tuple[str | Non
 
     if norm_col in PII_COLUMN_NAMES:
         return f"column_name:{norm_col}", int(len(non_null))
+
+    # Суммовые финансовые поля — метрики, а не ПДн. Контрольные суммы
+    # (карта/ИНН/СНИЛС) случайно совпадают с частями дробных значений баланса,
+    # иначе колонка метрики будет удалена и сумма искажена (дефект C2).
+    if norm_col in FINANCIAL_AMOUNT_COLUMNS:
+        return None, 0
 
     # «Безопасное» имя колонки не отменяет сканирование значений.
     # Колонка region, заполненная email, должна быть найдена.
