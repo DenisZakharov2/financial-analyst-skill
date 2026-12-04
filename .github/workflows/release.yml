@@ -34,13 +34,17 @@ jobs:
           import re, sys
           version = sys.argv[1]
           text = open("CHANGELOG.md", encoding="utf-8").read()
-          pattern = rf"##\\s+{re.escape(version)}\\s+[—-].*?\\n(.*?)(?=\\n## |\\Z)"
+          # Ищем секцию "## 2.8.0 — ..." до следующего "## "
+          pattern = rf"##\s+{re.escape(version)}\s+[—-].*?\n(.*?)(?=\n## |\Z)"
           m = re.search(pattern, text, re.DOTALL)
           if m:
               sys.stdout.write(m.group(1).strip())
           else:
               sys.stdout.write(f"Релиз {version}. См. CHANGELOG.md.")
           PY
+          if [ ! -s "$RUNNER_TEMP/changelog_body.txt" ]; then
+            echo "Релиз ${VERSION}. См. CHANGELOG.md." > "$RUNNER_TEMP/changelog_body.txt"
+          fi
           echo "CHANGELOG_BODY<<EOF" >> "$GITHUB_ENV"
           cat "$RUNNER_TEMP/changelog_body.txt" >> "$GITHUB_ENV"
           echo "EOF" >> "$GITHUB_ENV"
@@ -56,3 +60,4 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: false
+          replace: true
