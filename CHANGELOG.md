@@ -7,6 +7,12 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 2.9.1 — 2026-12-04
+
+- Когорты: `cohort_starts` и `retention_curves` — старт когорты по `portfolio.open_date` / `clients.registration_date`, retention по возрасту в месяцах (CLI: `--cohort`).
+- Миграция PAR-бакетов: `migration_matrix` и `vintage_analysis` — матрица переходов бакетов между двумя срезами, винтажный анализ по месяцу открытия (CLI: `--migration`, `--compare-dirs`).
+- Оба модуля подключены как стадии pipeline (`_stage_cohort`, `_stage_migration`).
+
 ## 2.9.0 — 2026-12-04
 
 - Валютный гейт: таблица `fx_rates(currency, rate_date, rub_per_unit)` либо отказ.
