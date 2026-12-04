@@ -1,7 +1,7 @@
 ---
 name: financial-analyst
 description: "Финансовый аналитик: портфель, воронка/TAT, PAR/NPL, юнит-экономика (LTV), прогноз, A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск, HTML-дашборд, плагины, сценарии, Streamlit, BI-экспорт. YAML, PostgreSQL. Автономный CLI и библиотека."
-version: 3.0.1
+version: 3.1.0
 author: Denis Zakharov (@DenisZakharov2), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -58,7 +58,9 @@ metadata:
 - Шрифт с кириллицей для PDF: берётся из matplotlib, отдельная установка не нужна.
   Если matplotlib недоступен, положите `DejaVuSans.ttf` в `assets/fonts/`.
 - Сеть не требуется: Plotly встраивается в дашборд, внешних CDN нет.
-- Входные файлы: CSV (UTF-8) или Excel, имена файлов = имена таблицы.
+- Входные файлы: CSV (UTF-8-SIG, UTF-8, cp1251), Excel (.xls/.xlsx), ODS,
+  Parquet, Feather/Arrow IPC; имя файла = имя таблицы. Для ODS нужен `odfpy`,
+  для Parquet/Feather — `pyarrow` (`pip install .[extra-formats]`).
 
 ## Workflow
 
@@ -85,6 +87,7 @@ metadata:
    `--plugins-dir` (пользовательские плагины метрик из внешних модулей),
    `--scenario-list standard` (сценарийный анализ: базовый, стресс, оптимистичный).
    Для больших выгрузок: `--chunksize N` (streaming CSV) или `--pg-chunksize N` (streaming PostgreSQL).
+   ODS/Parquet/Feather читаются целиком и попадают только в первый чанк.
    *Критерий: `metrics.json` содержит разделы и допущения, код возврата 0.*
 6. **Сверить числа.** Сравните headline-показатели с `metrics.csv`
    (разделы «Ключевые показатели» и «Юнит-экономика»).
@@ -108,12 +111,12 @@ metadata:
 `market_value`, `benchmark_return`).
 
 Полные схемы, типы и примеры — `references/data-dictionary.md`. Поддерживаются
-CSV, XLS, XLSX. Широкие листы Excel разбираются адаптером `cbr_survey`: в режиме
+CSV, XLS, XLSX, ODS, Parquet, Feather/Arrow IPC. Широкие листы Excel разбираются адаптером `cbr_survey`: в режиме
 `auto` он ищет книгу `stat_*.xlsx`, для другого имени нужен `--adapter cbr`.
 Если таблицы нет, раздел пропускается с предупреждением, а не с нулём.
 
 **Источник данных:**
-- **Файлы (по умолчанию):** `--source files --data-dir ./data` — CSV/Excel в каталоге.
+- **Файлы (по умолчанию):** `--source files --data-dir ./data` — CSV/Excel/ODS/Parquet/Feather в каталоге.
 - **PostgreSQL:** `--source postgres --pg-host ... --pg-database ...` (или ENV PGHOST, PGDATABASE, PGUSER, PGPASSWORD, PGPORT, PGSCHEMA). Читает таблицы из схемы `public` (или `--pg-schema`). `macro_survey` в БД не хранится — для макро-раздела используйте файлы.
 
 Опциональные поля для A/B: `experiment_group` (`control`/`treatment`), `pre_value`, `deals`.

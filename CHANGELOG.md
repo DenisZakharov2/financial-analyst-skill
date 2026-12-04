@@ -7,6 +7,13 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.1.0 — 2026-12-04
+
+- Новые входные форматы: ODS (LibreOffice/OpenOffice), Parquet, Feather и Arrow IPC (`.feather`, `.ipc`).
+- Опциональная группа `extra-formats`: `pyarrow` и `odfpy`; при отсутствии движка — понятная ошибка с командой установки.
+- Streamlit принимает и показывает превью всех новых форматов.
+- В streaming CSV по-прежнему читается чанками, остальные форматы загружаются целиком только в первый чанк.
+
 ## 3.0.1 — 2026-12-04
 
 - Упаковка: проверка синхронизации `requirements.txt` с `requirements.lock.txt` в CI (оба job'а: test и postgres-integration). Lock file теперь часть gate перед тестами.

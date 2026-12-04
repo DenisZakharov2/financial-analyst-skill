@@ -52,7 +52,7 @@ from finanalyst.cli import (  # noqa: E402
 )
 from finanalyst.core import (  # noqa: E402
     KNOWN_TABLES,
-    _read_csv_flexible,
+    _read_table,
     discover_table_files,
 )
 from finanalyst.security_utils import write_csv_safe  # noqa: E402
@@ -169,7 +169,12 @@ MAX_UPLOAD_MB = 200
 MAX_TOTAL_UPLOAD_MB = 512
 """Лимит суммарного размера всех загруженных файлов в UI, МБ."""
 
-ALLOWED_UPLOAD_SUFFIXES = (".csv", ".xlsx", ".parquet")
+ALLOWED_UPLOAD_SUFFIXES = (
+    ".csv",
+    ".xls", ".xlsx", ".ods",
+    ".parquet",
+    ".feather", ".ipc",
+)
 """Разрешённые расширения загружаемых файлов."""
 
 
@@ -231,22 +236,16 @@ def save_uploaded_files(uploaded_files: list) -> Path:
 def load_data_preview(data_dir: Path, nrows: int = 5) -> dict[str, pd.DataFrame]:
     """Загрузить превью данных (первые строки каждой найденной таблицы).
 
-    Обход каталога и чтение CSV — те же, что в конвейере (``core``): имена
-    таблиц нормализуются одинаково, cp1251 и разделитель распознаются. Раньше
-    превью искало файл только с точным именем из своего списка и читало его
-    как utf-8, поэтому выгрузка из 1С/АБС не появлялась в интерфейсе, хотя
-    конвейер её видел. Заодно ушёл `.parquet`: конвейер его не читает, а
-    превью обещало.
+    Обход каталога и чтение — те же, что в конвейере (``core``): имена
+    таблиц нормализуются одинаково, CSV читается с автоопределением
+    кодировки и разделителя, остальные форматы — своим движком.
     """
     tables: dict[str, pd.DataFrame] = {}
     for table_name, file_path in discover_table_files(data_dir).items():
         if table_name not in KNOWN_TABLES:
             continue
         try:
-            if file_path.suffix.lower() == ".csv":
-                tables[table_name] = _read_csv_flexible(file_path, nrows=nrows)
-            else:
-                tables[table_name] = pd.read_excel(file_path, sheet_name=0, nrows=nrows)
+            tables[table_name] = _read_table(file_path, nrows=nrows)
         except Exception:  # noqa: BLE001 - превью не должно ронять UI; конвейер сообщит ошибку сам
             continue
     return tables

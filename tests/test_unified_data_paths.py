@@ -45,11 +45,10 @@ def test_normalize_table_name_lowercases_and_folds_yo() -> None:
 def test_discover_ignores_non_table_files(tmp_path: Path) -> None:
     _write_csv(tmp_path / "portfolio.csv", "a\n1\n")
     (tmp_path / "notes.txt").write_text("не таблица", encoding="utf-8")
-    (tmp_path / "raw.parquet").write_bytes(b"PAR1")
     (tmp_path / "README.md").write_text("#", encoding="utf-8")
 
     assert set(discover_table_files(tmp_path)) == {"portfolio"}
-    assert ".parquet" not in TEXT_SUFFIXES
+    assert ".parquet" in TEXT_SUFFIXES
 
 
 def test_discover_skips_patterns_by_raw_stem(tmp_path: Path) -> None:
@@ -88,7 +87,7 @@ def _canonical_dir(tmp_path: Path) -> Path:
     # «ё» в имени
     _write_csv(tmp_path / "Клиенты.csv", "client_id;name\nC1;Ёж\n", encoding=CP1251)
     _write_csv(tmp_path / "finance.csv", "period;amount\n2026-01;5\n2026-02;6\n")
-    (tmp_path / "client_export.parquet").write_bytes(b"PAR1")
+    (tmp_path / "client_export.txt").write_text("не таблица", encoding="utf-8")
     return tmp_path
 
 
@@ -130,12 +129,11 @@ def test_missing_dir_error_is_identical(tmp_path: Path) -> None:
 
 
 def test_estimate_memory_counts_only_readable_files(tmp_path: Path) -> None:
-    """Оценка памяти считает те же файлы, что читает конвейер: .parquet — нет."""
+    """Оценка памяти считает те же файлы, что читает конвейер."""
     data_dir = _canonical_dir(tmp_path)
 
     estimate = estimate_memory_usage(data_dir, chunksize=1000)
     assert estimate["total_files"] == 3
-    assert "client_export.parquet" not in estimate["file_sizes_mb"]
     assert set(estimate["file_sizes_mb"]) == {"Портфель.csv", "Клиенты.csv", "finance.csv"}
     assert estimate["estimated_rows"] > 0
 
