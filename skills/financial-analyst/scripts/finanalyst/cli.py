@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import sys
 import traceback
@@ -194,6 +195,15 @@ def build_parser() -> argparse.ArgumentParser:
     reg_group.add_argument("--reporting-date", type=lambda s: datetime.strptime(s, "%Y-%m-%d").date(), default=None,
                         help="Дата отчётности (YYYY-MM-DD), по умолчанию сегодня")
     reg_group.add_argument("--reg-formats", default="json,xlsx", help="Форматы регуляторных отчётов через запятую")
+
+    # Профиль домена
+    prof_group = parser.add_argument_group("Профиль домена")
+    prof_group.add_argument(
+        "--profile",
+        choices=["generic", "ru-bank", "insurance", "pension"],
+        default=None,
+        help="Профиль домена: generic | ru-bank | insurance | pension (по умолчанию generic). Определяет набор метрик, язык и валюту отчёта.",
+    )
 
     # Страхование и НПФ (P3, российский рынок)
     ins_group = parser.add_argument_group("Страхование и НПФ")
@@ -408,6 +418,17 @@ def run(args: argparse.Namespace) -> int:
     - Новый (--use-pipeline-v2): декларативный конвейер через StageContext/StageResult
     """
     data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, config = _prepare_dirs(args)
+
+    # Профиль домена: импортируем пакет профиля, чтобы зарегистрировать его метрики.
+    # "generic" — базовый (builtin_metrics уже импортирован выше), остальные — подключаются по требованию.
+    profile_key = config.profile or "generic"
+    if profile_key != "generic":
+        pack_module = f"finanalyst.packs.{profile_key.replace('-', '_')}"
+        try:
+            importlib.import_module(pack_module)
+        except ImportError as exc:
+            print(f"Профиль {profile_key!r} не найден: {exc}", file=sys.stderr)
+            return 2
 
     # P1-3: audit log
     audit = get_audit(out_dir)

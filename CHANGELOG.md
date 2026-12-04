@@ -9,7 +9,11 @@
 
 ## 2.8.0 — 2026-12-04
 
-- Бumping версии до 2.8.0 (следующая минорная версия по роадмапу: профили generic/ru-bank/insurance/pension, честные имена метрик). Функциональных изменений нет — версия поднята под следующий релиз.
+- Профили домена: `generic`, `ru-bank`, `insurance`, `pension` (пакет `finanalyst.packs`).
+- Флаг `--profile` в CLI и поле `profile` в `PipelineConfig` / YAML-конфиге.
+- Каждый профиль при импорте регистрирует свои метрики в общем реестре (`registry`).
+- Честные имена метрик: `written_loss_ratio` (не earned), `holding_period_return` (не доходность НПФ).
+- Generic не假яет RUB и не использует ₽.
 
 ## 2.7.0 — 2026-12-03
 

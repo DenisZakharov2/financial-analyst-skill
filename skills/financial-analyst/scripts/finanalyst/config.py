@@ -25,6 +25,7 @@ class PipelineConfig:
     # Источник данных
     source: str = "files"  # files | postgres
     data_dir: str | None = None  # для файлов
+    profile: str = "generic"  # generic | ru-bank | insurance | pension
 
     # PostgreSQL
     postgres: dict[str, Any] = field(default_factory=dict)
@@ -126,7 +127,7 @@ class PipelineConfig:
             return cls._from_pydantic(data)
         # Извлекаем известные поля, остальное игнорируем
         known_fields = {
-            "source", "data_dir", "postgres",
+            "source", "data_dir", "profile", "postgres",
             "forecast_horizon", "forecast_band", "forecast_model",
             "strict", "pii_mode", "quality_thresholds", "output_formats",
             "chunksize", "ab_test", "segmentation", "cohort",
@@ -209,6 +210,7 @@ def merge_configs(
     cli_mapping = {
         "source": "source",
         "data_dir": "data_dir",
+        "profile": "profile",
         "forecast_horizon": "forecast_horizon",
         "forecast_band": "forecast_band",
         "forecast_model": "forecast_model",

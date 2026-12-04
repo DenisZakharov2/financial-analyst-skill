@@ -125,6 +125,7 @@ class PipelineConfigModel(BaseModel):
     # Источник данных
     source: Literal["files", "postgres"] = "files"
     data_dir: Optional[str] = None
+    profile: Literal["generic", "ru-bank", "insurance", "pension"] = "generic"
 
     # PostgreSQL
     postgres: PostgresConfig = Field(default_factory=PostgresConfig)
