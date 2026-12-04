@@ -14,6 +14,8 @@ from typing import Iterator
 import numpy as np
 import pandas as pd
 
+from .policy.excel_formula_guard import sanitize_excel_dataframe
+
 # --------------------------------------------------------------------------
 # Загрузка
 # --------------------------------------------------------------------------
@@ -147,7 +149,8 @@ def load_tables(data_dir: Path, skip_patterns: tuple[str, ...] = ()) -> dict[str
             if path.suffix.lower() == ".csv":
                 tables[name] = _read_csv_flexible(path)
             else:
-                tables[name] = pd.read_excel(path, sheet_name=0)
+                df = pd.read_excel(path, sheet_name=0)
+                tables[name] = sanitize_excel_dataframe(df)
         except Exception as exc:  # noqa: BLE001 - сообщаем пользователю как есть
             errors.append(f"{path.name}: {type(exc).__name__}: {exc}")
 

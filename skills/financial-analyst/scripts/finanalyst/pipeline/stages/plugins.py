@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -15,6 +16,7 @@ from ...plugin_loader import (
     run_plugin_with_timeout,
 )
 from ...plugins import PluginContext, clear_registry
+from ...policy.sql_write_guard import SqlWriteBlocked, SqlWriteGuard
 from ..pipeline import _Pipeline
 from ..utils import records
 
@@ -53,6 +55,12 @@ def _stage_plugins(p: _Pipeline) -> None:
     # Таймаут выполнения плагина
     timeout_sec = plugins_config.get("timeout_sec", 30)
 
+    # SQL write guard — проверяем параметры плагина на наличие write-запросов
+    sql_guard = SqlWriteGuard(enabled=True)
+    sql_guard_params = plugins_config.get("sql_write_guard", {})
+    if not sql_guard_params.get("enabled", True):
+        sql_guard.enabled = False
+
     # Создаём контекст для плагинов
     plugin_logger = logging.getLogger("finanalyst.plugins")
     cancel_token = threading.Event()
@@ -62,6 +70,16 @@ def _stage_plugins(p: _Pipeline) -> None:
         logger=plugin_logger,
         cancel_token=cancel_token,
     )
+
+    # Проверяем параметры плагина на SQL write-операции
+    params = plugins_config.get("params", {})
+    _check_params_for_sql(sql_guard, params, p.notes, p.warnings)
+    if sql_guard.get_blocked() and bool(getattr(p.config, "strict", False)):
+        p.warnings.append(
+            "SQL write guard: параметры плагина содержат запрещённые write-операции, "
+            "плагины не будут выполнены в strict-режиме"
+        )
+        return
 
     # Загружаем и выполняем каждый плагин
     for plugin_file in plugin_files:
@@ -135,3 +153,57 @@ def _stage_plugins(p: _Pipeline) -> None:
                     f"Плагин {plugin_name}, метрика {metric_name}: ошибка выполнения: {e}"
                 )
                 plugin_logger.exception("Plugin %s metric %s failed", plugin_name, metric_name)
+
+
+def _check_params_for_sql(
+    sql_guard: SqlWriteGuard,
+    params: dict,
+    notes: list[str],
+    warnings: list[str],
+) -> None:
+    """Рекурсивно проверить параметры плагина на SQL write-операции."""
+
+    def _check_value(value: Any, path: str = "") -> None:
+        if isinstance(value, str):
+            try:
+                sql_guard.check(value)
+            except SqlWriteBlocked as e:
+                warnings.append(f"SQL write guard: параметр {path or 'value'} blocked: {e.reason}")
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                _check_value(v, f"{path}.{k}" if path else k)
+        elif isinstance(value, list):
+            for i, v in enumerate(value):
+                _check_value(v, f"{path}[{i}]")
+
+    _check_value(params)
+
+
+def _check_result_for_sql(
+    result: Any,
+    notes: list[str],
+    warnings: list[str],
+) -> None:
+    """Проверить результат плагина на встроенные SQL-строки."""
+
+    def _check_value(value: Any) -> None:
+        if isinstance(value, str):
+            # Проверяем только строки, которые выглядят как SQL (начинаются с ключевого слова)
+            stripped = value.strip()
+            if stripped and stripped.split()[0].upper() in (
+                "SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "ALTER",
+                "CREATE", "TRUNCATE", "WITH", "MERGE", "UPSERT",
+            ):
+                try:
+                    SqlWriteGuard().check(value)
+                except SqlWriteBlocked as e:
+                    warnings.append(f"SQL write guard: результат плагина blocked: {e.reason}")
+        elif isinstance(value, dict):
+            for v in value.values():
+                _check_value(v)
+        elif isinstance(value, list):
+            for v in value:
+                _check_value(v)
+
+    _check_value(result)
+

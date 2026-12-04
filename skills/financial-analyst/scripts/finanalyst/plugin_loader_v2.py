@@ -23,6 +23,7 @@ from typing import Any, TypedDict
 import pandas as pd
 
 from .plugins import PLUGIN_REGISTRY, PluginContext, PluginMeta, validate_plugin
+from .policy.plugin_signing import check_plugin_signature, load_trusted_keys
 
 logger = logging.getLogger(__name__)
 
@@ -217,6 +218,8 @@ def load_plugin_v2(
     tables: dict[str, pd.DataFrame],
     ctx: PluginContext,
     timeout_sec: float,
+    trusted_keys_dir: Path | None = None,
+    require_signature: bool = True,
 ) -> PluginMeta | None:
     """Загрузить и выполнить плагин v2.0.
 
@@ -231,6 +234,23 @@ def load_plugin_v2(
     if errors:
         logger.error("Plugin %s manifest validation failed: %s", plugin_path, "; ".join(errors))
         return None
+
+    # Проверка криптографической подписи манифеста
+    trusted_keys = load_trusted_keys(trusted_keys_dir) if trusted_keys_dir else {}
+    sig_result = check_plugin_signature(
+        plugin_path, trusted_keys, require_signature=require_signature
+    )
+    if not sig_result.ok:
+        logger.error(
+            "Plugin %s signature check failed: %s", plugin_path, sig_result.reason
+        )
+        return None
+    if sig_result.signed:
+        logger.info(
+            "Plugin %s signature verified (key %s)",
+            plugin_path,
+            sig_result.key_id,
+        )
 
     # Проверка разрешений
     perms = manifest.get("permissions", [])

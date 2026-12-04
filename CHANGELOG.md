@@ -7,6 +7,13 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.0.0 — 2026-12-04
+
+- Безопасность плагинов: ed25519 криптографическая подпись манифестов (plugin.signature), проверка при загрузке
+- SQL write guard: блокировка INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE и др. в параметрах плагинов
+- Excel формулы: нейтрализация HYPERLINK, DDE, WEBSERVICE и других dangerous формул при чтении
+- policy/ слой: plugin_signing, sql_write_guard, excel_formula_guard
+
 ## 2.9.1 — 2026-12-04
 
 - Когорты: `cohort_starts` и `retention_curves` — старт когорты по `portfolio.open_date` / `clients.registration_date`, retention по возрасту в месяцах (CLI: `--cohort`).
