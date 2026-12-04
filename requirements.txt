@@ -15,3 +15,7 @@ pydantic>=2.0,<3
 # PostgreSQL support (optional)
 sqlalchemy>=2.0,<3
 psycopg>=3.1,<4
+
+# Plugin security (3.0 K)
+sqlparse>=0.3,<1
+cryptography>=42,<53
