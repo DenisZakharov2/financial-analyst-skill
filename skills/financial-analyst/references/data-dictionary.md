@@ -1,7 +1,9 @@
 # Словарь входных данных
 
-Имя файла = имя таблицы: `portfolio.csv`, `clients.xlsx` и т. д. Кодировка UTF-8,
-разделитель определяется автоматически. Даты — ISO (`2024-01-31`) или Excel-date.
+Имя файла = имя таблицы: `portfolio.csv`, `clients.xlsx`, `portfolio.parquet` и т. д.
+Поддерживаются CSV (UTF-8-SIG, UTF-8, cp1251), Excel (.xls/.xlsx), ODS, Parquet,
+Feather/Arrow IPC (.feather/.ipc). Разделитель CSV определяется автоматически.
+Даты — ISO (`2024-01-31`), Excel-date или нативные типы колоночных форматов.
 
 Общие правила:
 

@@ -144,7 +144,9 @@ financial-analyst query --metric METRIC --data-dir PATH [--json]
 
 ## Входные данные
 
-**Правило:** имя файла = имя таблицы. Поддерживаются CSV (UTF-8-SIG, UTF-8, cp1251) и Excel (.xlsx, .xls). Разделитель CSV автоопределяется (`,`, `;`, `\t`, `|`).
+**Правило:** имя файла = имя таблицы. Поддерживаются CSV (UTF-8-SIG, UTF-8, cp1251), Excel (.xlsx, .xls), ODS, Parquet, Feather и Arrow IPC (.feather, .ipc). Разделитель CSV автоопределяется (`,`, `;`, `\t`, `|`).
+
+Для ODS нужен `odfpy`, для Parquet/Feather — `pyarrow`. Установка: `pip install .[extra-formats]` или `pip install pyarrow odfpy`. В streaming CSV читается чанками, остальные форматы загружаются целиком только в первый чанк.
 
 ### Обязательные таблицы (базовый запуск)
 

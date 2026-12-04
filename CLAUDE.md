@@ -53,6 +53,8 @@ metadata:
 - PostgreSQL (опционально): для источника данных `--source postgres` нужны
   `sqlalchemy>=2.0,<3` и `psycopg>=3.1,<4` (extra `postgres` в `pyproject.toml`
   или `pip install "sqlalchemy>=2.0,<3" "psycopg>=3.1,<4"`).
+- ODS/Parquet/Feather (опционально): `odfpy` и `pyarrow` (extra `extra-formats`
+  в `pyproject.toml` или `pip install odfpy pyarrow`).
 - Запускайте с `PYTHONDONTWRITEBYTECODE=1`: иначе в `scripts/` появится
   `__pycache__`, и сканеры безопасности пометят скилл как непрозрачный.
 - Шрифт с кириллицей для PDF: берётся из matplotlib, отдельная установка не нужна.
@@ -108,12 +110,12 @@ metadata:
 `market_value`, `benchmark_return`).
 
 Полные схемы, типы и примеры — `references/data-dictionary.md`. Поддерживаются
-CSV, XLS, XLSX. Широкие листы Excel разбираются адаптером `cbr_survey`: в режиме
+CSV, XLS, XLSX, ODS, Parquet, Feather/Arrow IPC. Широкие листы Excel разбираются адаптером `cbr_survey`: в режиме
 `auto` он ищет книгу `stat_*.xlsx`, для другого имени нужен `--adapter cbr`.
 Если таблицы нет, раздел пропускается с предупреждением, а не с нулём.
 
 **Источник данных:**
-- **Файлы (по умолчанию):** `--source files --data-dir ./data` — CSV/Excel в каталоге.
+- **Файлы (по умолчанию):** `--source files --data-dir ./data` — CSV/Excel/ODS/Parquet/Feather в каталоге.
 - **PostgreSQL:** `--source postgres --pg-host ... --pg-database ...` (или ENV PGHOST, PGDATABASE, PGUSER, PGPASSWORD, PGPORT, PGSCHEMA). Читает таблицы из схемы `public` (или `--pg-schema`). `macro_survey` в БД не хранится — для макро-раздела используйте файлы.
 
 Опциональные поля для A/B: `experiment_group` (`control`/`treatment`), `pre_value`, `deals`.

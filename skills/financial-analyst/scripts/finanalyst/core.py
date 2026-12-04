@@ -20,8 +20,15 @@ from .policy.excel_formula_guard import sanitize_excel_dataframe
 # Загрузка
 # --------------------------------------------------------------------------
 
-TEXT_SUFFIXES = {".csv", ".xls", ".xlsx"}
-WORKBOOK_SUFFIXES = {".xls", ".xlsx"}
+TEXT_SUFFIXES = {
+    ".csv",
+    ".xls", ".xlsx", ".ods",
+    ".parquet",
+    ".feather", ".ipc",
+}
+SPREADSHEET_SUFFIXES = {".xls", ".xlsx", ".ods"}
+WORKBOOK_SUFFIXES = SPREADSHEET_SUFFIXES
+COLUMNAR_SUFFIXES = {".parquet", ".feather", ".ipc"}
 
 KNOWN_TABLES = frozenset({
     "clients", "products", "portfolio", "accounts", "sales", "applications",
@@ -94,6 +101,47 @@ def _read_csv_flexible(path: Path, nrows: int | None = None) -> pd.DataFrame:
     return pd.read_csv(path, encoding=CSV_ENCODINGS[0], nrows=nrows)
 
 
+def _read_table(path: Path, nrows: int | None = None) -> pd.DataFrame:
+    """Прочитать одну таблицу с учётом формата; ``nrows`` нужен превью."""
+    suffix = path.suffix.lower()
+    if suffix == ".csv":
+        return _read_csv_flexible(path, nrows=nrows)
+
+    if suffix in SPREADSHEET_SUFFIXES:
+        try:
+            if suffix == ".ods":
+                df = pd.read_excel(path, sheet_name=0, engine="odf", nrows=nrows)
+            else:
+                df = pd.read_excel(path, sheet_name=0, nrows=nrows)
+        except ImportError as exc:
+            if suffix != ".ods":
+                raise
+            raise ImportError(
+                f"{path.name}: для ODS нужен пакет odfpy (pip install odfpy). Оригинал: {exc}"
+            ) from exc
+        return sanitize_excel_dataframe(df)
+
+    if suffix == ".parquet":
+        try:
+            df = pd.read_parquet(path, engine="pyarrow")
+        except ImportError as exc:
+            raise ImportError(
+                f"{path.name}: для Parquet нужен пакет pyarrow (pip install pyarrow). Оригинал: {exc}"
+            ) from exc
+        return df.head(nrows) if nrows is not None else df
+
+    if suffix in {".feather", ".ipc"}:
+        try:
+            df = pd.read_feather(path)
+        except ImportError as exc:
+            raise ImportError(
+                f"{path.name}: для Feather/Arrow нужен пакет pyarrow (pip install pyarrow). Оригинал: {exc}"
+            ) from exc
+        return df.head(nrows) if nrows is not None else df
+
+    raise ValueError(f"{path.name}: неподдерживаемый формат {suffix}")
+
+
 def normalize_table_name(path: Path) -> str:
     """Имя таблицы по имени файла: нижний регистр и Unicode-нормализация «ё».
 
@@ -134,7 +182,7 @@ def discover_table_files(
 
 
 def load_tables(data_dir: Path, skip_patterns: tuple[str, ...] = ()) -> dict[str, pd.DataFrame]:
-    """Прочитать все CSV/Excel из каталога. Имя файла = имя таблицы.
+    """Прочитать все табличные файлы из каталога. Имя файла = имя таблицы.
 
     Ошибка чтения не глотается: файл попадает в ``errors`` и возвращается
     вызывающему, чтобы CLI мог завершиться с кодом 2.
@@ -146,11 +194,7 @@ def load_tables(data_dir: Path, skip_patterns: tuple[str, ...] = ()) -> dict[str
 
     for name, path in discover_table_files(data_dir, skip_patterns).items():
         try:
-            if path.suffix.lower() == ".csv":
-                tables[name] = _read_csv_flexible(path)
-            else:
-                df = pd.read_excel(path, sheet_name=0)
-                tables[name] = sanitize_excel_dataframe(df)
+            tables[name] = _read_table(path)
         except Exception as exc:  # noqa: BLE001 - сообщаем пользователю как есть
             errors.append(f"{path.name}: {type(exc).__name__}: {exc}")
 
@@ -164,10 +208,11 @@ def load_tables_streaming(
     chunksize: int,
     skip_patterns: tuple[str, ...] = (),
 ) -> Iterator[dict[str, pd.DataFrame]]:
-    """Итеративное чтение CSV файлов чанками для обработки больших выгрузок.
+    """Итеративное чтение CSV чанками, остальные форматы — целиком.
 
     Возвращает генератор, который выдает словарь таблиц для каждого чанка.
-    Excel файлы читаются целиком (не поддерживают чанковое чтение).
+    Excel, ODS, Parquet и Feather/Arrow IPC читаются целиком и попадают
+    только в первый чанк.
 
     ``chunksize`` — количество строк в чанке.
     ``skip_patterns`` — префиксы имён файлов для пропуска.
@@ -178,9 +223,9 @@ def load_tables_streaming(
         raise FileNotFoundError(f"Каталог с данными не найден: {data_dir}")
 
     # Единый обход каталога — тот же, что в load_tables/preview/оценке памяти.
-    # Разложить по читателям: CSV чанками, Excel целиком.
+    # Разложить по читателям: CSV чанками, остальные форматы целиком.
     csv_files: dict[str, tuple[Path, str | None, str]] = {}  # name -> (path, separator, encoding)
-    excel_files: dict[str, Path] = {}
+    full_files: dict[str, Path] = {}
 
     for name, path in discover_table_files(data_dir, skip_patterns).items():
         if path.suffix.lower() == ".csv":
@@ -201,13 +246,13 @@ def load_tables_streaming(
                     break
             csv_files[name] = (path, separator, encoding_used)
         else:
-            excel_files[name] = path
+            full_files[name] = path
 
-    # Читаем Excel файлы сразу (они обычно небольшие)
-    excel_tables: dict[str, pd.DataFrame] = {}
-    for name, path in excel_files.items():
+    # Читаем не-CSV файлы сразу (они обычно небольшие)
+    full_tables: dict[str, pd.DataFrame] = {}
+    for name, path in full_files.items():
         try:
-            excel_tables[name] = pd.read_excel(path, sheet_name=0)
+            full_tables[name] = _read_table(path)
         except Exception as exc:
             raise DataLoadError([f"{path.name}: {type(exc).__name__}: {exc}"], {})
 
@@ -224,16 +269,16 @@ def load_tables_streaming(
         except Exception as exc:
             raise DataLoadError([f"{path.name}: {type(exc).__name__}: {exc}"], {})
 
-    # Итеративно выдаем чанки. Excel-таблицы читаются целиком и попадают
+    # Итеративно выдаем чанки. Не-CSV таблицы читаются целиком и попадают
     # только в первый чанк (или в единственный, если CSV нет): иначе они
     # дублировались бы в каждом чанке и агрегаты завышались.
     active_readers = set(readers.keys())
-    excel_pending = bool(excel_tables)
-    while active_readers or excel_pending:
+    full_pending = bool(full_tables)
+    while active_readers or full_pending:
         chunk_tables: dict[str, pd.DataFrame] = {}
-        if excel_pending:
-            chunk_tables.update(excel_tables)
-            excel_pending = False
+        if full_pending:
+            chunk_tables.update(full_tables)
+            full_pending = False
         to_remove = set()
         for name in active_readers:
             try:

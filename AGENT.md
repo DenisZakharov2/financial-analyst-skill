@@ -8,7 +8,7 @@ This document describes how AI coding agents (Claude, Cursor, Aider, Continue, C
 # Install
 pip install -e skills/financial-analyst
 
-# Run analysis on CSV/Excel data
+# Run analysis on CSV/Excel/ODS/Parquet/Feather data
 financial-analyst --data-dir ./data --out ./reports --strict
 
 # Query a single metric (for agents)
@@ -24,7 +24,7 @@ financial-analyst [OPTIONS]
 Options:
   --config PATH              YAML config file (CLI flags override)
   --source {files,postgres}  Data source (default: files)
-  --data-dir PATH            Directory with CSV/Excel files (required for files)
+  --data-dir PATH            Directory with table files (required for files)
   --out PATH                 Output directory (default: ./reports)
   --format LIST              Report formats: docx,pdf,xlsx,pptx,rtf,html
   --chart-formats LIST       Chart formats: png,svg (default: both)
@@ -94,7 +94,7 @@ Supported metrics:
 - `bi_export/` — Parquet/CSV/JSONL for BI tools (if `--bi-export`)
 
 ## Input Data Schema
-Required tables (CSV/Excel, UTF-8):
+Required tables (CSV/Excel/ODS/Parquet/Feather):
 - `portfolio` — accounts with `balance`, `dpd`, `product_type`, `client_id`
 - `clients` — client attributes
 - `products` — product catalog
