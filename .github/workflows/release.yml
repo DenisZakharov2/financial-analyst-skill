@@ -41,9 +41,6 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/changelog_body.txt" ]; then
             echo "Релиз ${VERSION}. См. CHANGELOG.md." > "$RUNNER_TEMP/changelog_body.txt"
           fi
-          echo "CHANGELOG_BODY<<EOF" >> "$GITHUB_ENV"
-          cat "$RUNNER_TEMP/changelog_body.txt" >> "$GITHUB_ENV"
-          echo "EOF" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -52,7 +49,7 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Release ${{ steps.version.outputs.version }}
-          body: ${{ env.CHANGELOG_BODY }}
+          body_path: ${{ runner.temp }}/changelog_body.txt
           draft: false
           prerelease: false
           generate_release_notes: false
