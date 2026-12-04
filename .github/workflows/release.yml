@@ -30,18 +30,14 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
-          python3 - "$VERSION" > "$RUNNER_TEMP/changelog_body.txt" <<'PY'
-          import re, sys
-          version = sys.argv[1]
-          text = open("CHANGELOG.md", encoding="utf-8").read()
-          # Ищем секцию "## 2.8.0 — ..." до следующего "## "
-          pattern = rf"##\s+{re.escape(version)}\s+[—-].*?\n(.*?)(?=\n## |\Z)"
-          m = re.search(pattern, text, re.DOTALL)
-          if m:
-              sys.stdout.write(m.group(1).strip())
-          else:
-              sys.stdout.write(f"Релиз {version}. См. CHANGELOG.md.")
-          PY
+          # Извлекаем секцию changelog между "## VERSION — ..." и следующим "## "
+          awk -v v="$VERSION" '
+          /^## / {
+            if (capture && $0 ~ /^## /) exit
+            if ($0 ~ "^## " v " ") { capture=1; next }
+          }
+          capture { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/changelog_body.txt"
           if [ ! -s "$RUNNER_TEMP/changelog_body.txt" ]; then
             echo "Релиз ${VERSION}. См. CHANGELOG.md." > "$RUNNER_TEMP/changelog_body.txt"
           fi
