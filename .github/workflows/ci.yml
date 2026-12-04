@@ -33,6 +33,43 @@ jobs:
           pip install -r requirements.txt pytest ruff pypdf pytest-cov mypy hypothesis
           pip install --no-deps -e .
 
+      - name: Check lock file sync
+        run: |
+          python - <<'EOF'
+          import re, sys
+
+          def parse_requirements(path):
+              reqs = {}
+              with open(path) as f:
+                  for line in f:
+                      line = line.strip()
+                      if not line or line.startswith("#"):
+                          continue
+                      m = re.match(r"([A-Za-z0-9_.-]+)\s*(==|>=|<=|~=|!=)\s*([A-Za-z0-9_.-]+)", line)
+                      if m:
+                          reqs[m.group(1).lower()] = (m.group(2), m.group(3))
+              return reqs
+
+          direct = parse_requirements("requirements.txt")
+          locked = parse_requirements("requirements.lock.txt")
+
+          errors = []
+          for name, (op, ver) in direct.items():
+              if name not in locked:
+                  errors.append(f"{name}: в requirements.txt есть, но нет в requirements.lock.txt")
+              elif locked[name][0] != "==":
+                  errors.append(f"{name}: в lock файле не зафиксировано (==), а {locked[name][0]}{locked[name][1]}")
+              elif locked[name][1] != ver:
+                  errors.append(f"{name}: requirements.txt={op}{ver}, lock={locked[name][0]}{locked[name][1]}")
+
+          if errors:
+              print("requirements.txt и requirements.lock.txt не синхронизированы:")
+              for e in errors:
+                  print(f"  - {e}")
+              sys.exit(1)
+          print("requirements.txt и requirements.lock.txt синхронизированы.")
+          EOF
+
       - name: Lint
         run: ruff check .
 
@@ -78,6 +115,43 @@ jobs:
           pip install -r requirements.txt pytest ruff pypdf pytest-cov mypy hypothesis
           pip install "sqlalchemy>=2.0,<3" "psycopg>=3.1,<4"
           pip install --no-deps -e .
+
+      - name: Check lock file sync
+        run: |
+          python - <<'EOF'
+          import re, sys
+
+          def parse_requirements(path):
+              reqs = {}
+              with open(path) as f:
+                  for line in f:
+                      line = line.strip()
+                      if not line or line.startswith("#"):
+                          continue
+                      m = re.match(r"([A-Za-z0-9_.-]+)\s*(==|>=|<=|~=|!=)\s*([A-Za-z0-9_.-]+)", line)
+                      if m:
+                          reqs[m.group(1).lower()] = (m.group(2), m.group(3))
+              return reqs
+
+          direct = parse_requirements("requirements.txt")
+          locked = parse_requirements("requirements.lock.txt")
+
+          errors = []
+          for name, (op, ver) in direct.items():
+              if name not in locked:
+                  errors.append(f"{name}: в requirements.txt есть, но нет в requirements.lock.txt")
+              elif locked[name][0] != "==":
+                  errors.append(f"{name}: в lock файле не зафиксировано (==), а {locked[name][0]}{locked[name][1]}")
+              elif locked[name][1] != ver:
+                  errors.append(f"{name}: requirements.txt={op}{ver}, lock={locked[name][0]}{locked[name][1]}")
+
+          if errors:
+              print("requirements.txt и requirements.lock.txt не синхронизированы:")
+              for e in errors:
+                  print(f"  - {e}")
+              sys.exit(1)
+          print("requirements.txt и requirements.lock.txt синхронизированы.")
+          EOF
 
       - name: Wait for PostgreSQL
         run: |

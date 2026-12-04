@@ -7,6 +7,10 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.0.1 — 2026-12-04
+
+- Упаковка: проверка синхронизации `requirements.txt` с `requirements.lock.txt` в CI (оба job'а: test и postgres-integration). Lock file теперь часть gate перед тестами.
+
 ## 3.0.0 — 2026-12-04
 
 - Безопасность плагинов: ed25519 криптографическая подпись манифестов (plugin.signature), проверка при загрузке
