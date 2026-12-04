@@ -258,8 +258,8 @@ plugins:
 ```bash
 financial-analyst --data-dir ./data --out ./out --regulatory \
   --reg-reports cof_101 cof_102 nbki basel_pillar3 \
-  --org-name "АО «Банк»" --org-bik 044525225 \
-  --org-inn 7707083893 --org-okpo 12345678 \
+  --org-name "АО «Банк»" --org-bik "" \
+  --org-inn "" --org-okpo "" \
   --reporting-date 2026-09-30 \
   --reg-formats json,xlsx
 ```

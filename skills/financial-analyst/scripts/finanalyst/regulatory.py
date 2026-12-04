@@ -714,7 +714,7 @@ if __name__ == "__main__":
 
     config = RegulatoryConfig(
         org_name="Тестовый Банк ПАО",
-        org_bik="044525225",
+        org_bik="",
         reporting_date=date(2024, 12, 31),
     )
 
