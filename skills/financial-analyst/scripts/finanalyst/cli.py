@@ -34,6 +34,7 @@ from .pipeline.stages import (
     _stage_cohort,
     _stage_comparison,
     _stage_credit_risk,
+    _stage_currency,
     _stage_finance,
     _stage_funnel,
     _stage_insurance,
@@ -465,6 +466,12 @@ def run(args: argparse.Namespace) -> int:
     # Визуализация: применить тему/DPI/палитру из конфига
     apply_visuals_config(p)
     _stage_load(p)
+    _stage_currency(p)
+    # Валютный гейт: в strict-режиме blocked — exit 2
+    if getattr(p, "currency_blocked", False) and bool(getattr(config, "strict", False)):
+        audit.log("run_end", status="blocked", reason=getattr(p.currency_check, "reason", None) if p.currency_check else None)
+        audit.close()
+        return 2
     loaded = [name for name, df in p.tables.items() if df is not None]
     rows = sum(len(df) for df in p.tables.values() if df is not None)
     audit.log("tables_loaded", tables=loaded, rows=rows)

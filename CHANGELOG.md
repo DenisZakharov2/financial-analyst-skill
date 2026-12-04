@@ -7,6 +7,13 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 2.9.0 — 2026-12-04
+
+- Валютный гейт: таблица `fx_rates(currency, rate_date, rub_per_unit)` либо отказ.
+- Профили: `generic` разрешает смешивание валют (с fx_rates), `ru-bank`/`insurance`/`pension` — нет.
+- CLI: в `--strict` мультивалютный баланс без курса → exit 2.
+- `packs/` и `policy/` вынесены как отдельные слои.
+
 ## 2.8.0 — 2026-12-04
 
 - Профили домена: `generic`, `ru-bank`, `insurance`, `pension` (пакет `finanalyst.packs`).

@@ -6,6 +6,7 @@ from .bi_export import _stage_bi_export
 from .cohort import _stage_cohort
 from .comparison import _stage_comparison
 from .credit_risk import _stage_credit_risk
+from .currency import _stage_currency
 from .finance import _stage_finance
 from .funnel import _stage_funnel
 from .insurance import _stage_insurance
@@ -67,6 +68,7 @@ __all__ = [
     "_stage_cohort",
     "_stage_comparison",
     "_stage_credit_risk",
+    "_stage_currency",
     "_stage_finance",
     "_stage_funnel",
     "_stage_insurance",

@@ -40,3 +40,5 @@ class _Pipeline:
     ab_group_col: str = "experiment_group"
     unit: dict = field(default_factory=dict)
     audit: Any = None
+    currency_check: Any = None
+    currency_blocked: bool = False

@@ -26,12 +26,17 @@ VALID_PROFILES: Final[tuple[str, ...]] = ("generic", "ru-bank", "insurance", "pe
 
 @dataclass(frozen=True)
 class ProfileMeta:
-    """Метаданные профиля: валюта отображения, язык, описание."""
+    """Метаданные профиля: валюта отображения, язык, описание.
+
+    ``allow_multi_currency`` — профиль разрешает смешивание валют в одном
+    портфеле (требует fx_rates для приведения к базовой валюте).
+    """
 
     key: str
     currency: str | None
     language: str  # "ru" | "en"
     description: str
+    allow_multi_currency: bool = False
 
 
 PROFILES: Final[dict[str, ProfileMeta]] = {
@@ -40,6 +45,7 @@ PROFILES: Final[dict[str, ProfileMeta]] = {
         currency=None,
         language="en",
         description="Универсальный профиль: PAR, суммы, концентрация без привязки к валюте.",
+        allow_multi_currency=True,
     ),
     "ru-bank": ProfileMeta(
         key="ru-bank",
