@@ -43,14 +43,11 @@ jobs:
           fi
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Release ${{ steps.version.outputs.version }}
-          body_path: ${{ runner.temp }}/changelog_body.txt
-          draft: false
-          prerelease: false
-          generate_release_notes: false
-          replace: true
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            --title "Release ${{ steps.version.outputs.version }}" \
+            --notes-file "$RUNNER_TEMP/changelog_body.txt" \
+            --repo "${{ github.repository }}" \
+            --draft=false
