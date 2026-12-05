@@ -319,3 +319,31 @@ def test_pptx_yaml_presentation_mode(sample_dir, tmp_path):
             for shape in slide.shapes if shape.has_table]
     assert rows and max(rows) <= 6
 
+
+def test_pptx_insight_line(tmp_path):
+    """В режимах keynote/balanced под графиком появляется строка insight."""
+    import pptx
+    from finanalyst.reporting import ReportData, write_pptx
+
+    # создаём минимальный PNG-заглушку
+    png = tmp_path / "chart.png"
+    png.write_bytes(
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00"
+        b"\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    report = ReportData(
+        title="Test",
+        insights=[{"driver": "PAR 30", "value": "9,2 %", "severity": "high"}],
+        charts={"par": png},
+    )
+    path = write_pptx(report, tmp_path / "insight.pptx", mode="keynote")
+    prs = pptx.Presentation(path)
+    texts = []
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                texts.append(shape.text_frame.text)
+    assert any("PAR 30" in t for t in texts)
+

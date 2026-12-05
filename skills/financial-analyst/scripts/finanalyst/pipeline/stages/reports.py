@@ -30,6 +30,7 @@ def _stage_reports(p: _Pipeline) -> None:
         charts=p.charts,
         meta=meta,
     )
+    report.insights = p.metrics_payload.get("insights", []) or []
     created = write_reports(report, p.out_dir, [f for f in p.formats if f != "html"])
 
     if "html" in p.formats:

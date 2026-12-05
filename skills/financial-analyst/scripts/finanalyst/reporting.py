@@ -209,6 +209,7 @@ class ReportData:
     quality: pd.DataFrame | None = None
     charts: dict[str, Path] = field(default_factory=dict)
     meta: dict = field(default_factory=dict)
+    insights: list[dict] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------
@@ -304,23 +305,27 @@ def write_docx(report: ReportData, path: Path) -> Path:
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
-    from docx.shared import Inches, Pt
+    from docx.shared import Inches, Pt, RGBColor
 
     document = Document()
     style = document.styles["Normal"]
-    style.font.name = "Segoe UI"
-    style.font.size = Pt(10)
-    document.styles["Heading 1"].font.size = Pt(16)
+    style.font.name = "Calibri"
+    style.font.size = Pt(DOCX_SIZES["body"])
+    style.font.color.rgb = RGBColor(*DOCX_COLORS["primary"])
+
+    document.styles["Heading 1"].font.size = Pt(DOCX_SIZES["heading"])
+    document.styles["Heading 1"].font.color.rgb = RGBColor(*DOCX_COLORS["primary"])
+    document.styles["Heading 1"].font.name = "Calibri"
 
     title = document.add_heading(report.title, level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     for run in title.runs:
-        run.font.size = Pt(26)
+        run.font.size = Pt(DOCX_SIZES["title"])
     if report.subtitle:
         subtitle = document.add_paragraph(report.subtitle)
         subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        subtitle.runs[0].font.size = Pt(11)
-        subtitle.runs[0].font.color.rgb = None
+        subtitle.runs[0].font.size = Pt(DOCX_SIZES["body"])
+        subtitle.runs[0].font.color.rgb = RGBColor(*DOCX_COLORS["secondary"])
 
     document.add_paragraph(
         f"Дата формирования: {report_timestamp(report)} · "
@@ -444,6 +449,12 @@ def write_pdf(report: ReportData, path: Path) -> Path:
                               fontSize=9, leading=12))
     styles.add(ParagraphStyle(name="RuCell", parent=styles["BodyText"], fontName="DejaVu",
                               fontSize=7.5, leading=9.5))
+
+    # Разрешённые размеры основного текста (≤3–4 размера)
+    # При создании стилей убедись, что fontSize входит в PDF_ALLOWED_SIZES
+    # (текущие значения уже соответствуют)
+    # Цвета в PDF задаются через ReportLab: только три фиксированных —
+    # primary #1F2937, secondary #374151, muted #6B7280 (аналогично TEXT_COLORS).
 
     # Полезная ширина листа A4 при полях 40 pt слева и справа.
     available_width = A4[0] - 80
@@ -680,6 +691,14 @@ TEXT_COLORS = {
 TABLE_HEADER_FILL = (0xF3, 0xF4, 0xF6)
 TABLE_CELL_FILL = (0xFF, 0xFF, 0xFF)
 
+# DOCX — те же лимиты: ≤3 размера, ≤3 цвета основного текста
+DOCX_SIZES = {"title": 26, "heading": 16, "body": 10, "cell": 9}
+DOCX_COLORS = {
+    "primary": (0x1F, 0x29, 0x37),
+    "secondary": (0x37, 0x41, 0x51),
+    "muted": (0x6B, 0x72, 0x80),
+}
+
 
 def _rgb(color_key: str):
     from pptx.dml.color import RGBColor
@@ -729,6 +748,19 @@ def _clip_text(text: str, limit: int) -> str:
     """Обрезать строку по ширине ячейки: перенос раздувает строку таблицы."""
     text = str(text)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _insight_line(insights: list[dict]) -> str | None:
+    """Одна строка вывода из insights. Предпочитает high/medium severity."""
+    if not insights:
+        return None
+    candidates = [i for i in insights if str(i.get("severity", "")).lower() in ("high", "medium")]
+    item = candidates[0] if candidates else insights[0]
+    driver = str(item.get("driver") or "").strip()
+    value = str(item.get("value") or "").strip()
+    if driver and value:
+        return f"{driver}: {value}"
+    return driver or value or None
 
 
 def _split_dataframe_for_slides(frame: pd.DataFrame, max_rows: int = 8,
@@ -879,11 +911,28 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
     for name, chart_path in charts:
         slide = presentation.slides.add_slide(blank_layout)
         add_title(slide, _chart_title(name))
+
+        # Оставляем место под строку insight в режимах keynote/balanced
+        insight = _insight_line(getattr(report, "insights", []))
+        reserve = 0.4 if (insight and mode != "executive") else 0.0
+        available_height = content_bottom - content_top - reserve
+
         image_width, image_height = _scaled_image_size(
-            Path(chart_path), content_width, content_bottom - content_top)
+            Path(chart_path), content_width, max(1.0, available_height)
+        )
         left = margin + (content_width - image_width) / 2
-        slide.shapes.add_picture(str(chart_path), Inches(left), Inches(content_top),
-                                 width=Inches(image_width), height=Inches(image_height))
+        slide.shapes.add_picture(
+            str(chart_path), Inches(left), Inches(content_top),
+            width=Inches(image_width), height=Inches(image_height)
+        )
+
+        if insight and mode != "executive":
+            _safe_add_textbox(
+                slide, margin, content_bottom - 0.35, content_width, 0.3,
+                _clip_text(insight, 140), PPTX_SMALL_PT,
+                color_key="secondary", font_family=font_family
+            )
+
         add_footer(slide)
 
     presentation.save(str(path))
