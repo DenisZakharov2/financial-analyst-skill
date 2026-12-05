@@ -7,6 +7,13 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.2.0 — 2026-12-05
+
+- PPTX: гарантии качества вёрстки — safe area, отсутствие наложений, не больше трёх размеров и трёх цветов текста; большие таблицы разбиваются на слайды.
+- PPTX: три режима плотности `executive` / `keynote` / `balanced` (`--presentation-mode`).
+- PPTX: пользовательский шаблон `.pptx` (`--pptx-template`, `presentation.template` в YAML) — размер слайда, layouts и шрифт темы.
+- Новые справочники: `references/presentation-quality.md`, `references/presentation-questionnaire.md`.
+
 ## 3.1.0 — 2026-12-04
 
 - Новые входные форматы: ODS (LibreOffice/OpenOffice), Parquet, Feather и Arrow IPC (`.feather`, `.ipc`).

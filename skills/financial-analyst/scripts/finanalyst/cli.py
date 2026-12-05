@@ -280,6 +280,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--labels", nargs=2, metavar=("BASE_LABEL", "TARGET_LABEL"), default=["base", "target"],
                         help="Подписи для сравниваемых срезов (по умолчанию base target)")
     parser.add_argument("--title", default="Финансовый аналитический отчёт")
+    parser.add_argument("--pptx-template", type=Path, default=None,
+                        help="Путь к пользовательскому шаблону .pptx")
+    parser.add_argument("--presentation-mode", choices=["executive", "keynote", "balanced"],
+                        default="balanced",
+                        help="Плотность PPTX: executive | keynote | balanced (по умолчанию balanced)")
     # Визуализация (CLI overrides для YAML config.visuals)
     parser.add_argument("--chart-theme", default=None, choices=["banking_light", "banking_dark", "minimal"],
                         help="Тема графиков (перезаписывает YAML config.visuals.theme)")

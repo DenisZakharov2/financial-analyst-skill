@@ -1,7 +1,7 @@
 ---
 name: financial-analyst
 description: "Финансовый аналитик: портфель, воронка/TAT, PAR/NPL, юнит-экономика (LTV), прогноз, A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск, HTML-дашборд, плагины, сценарии, Streamlit, BI-экспорт. YAML, PostgreSQL. Автономный CLI и библиотека."
-version: 3.1.0
+version: 3.2.0
 author: Denis Zakharov (@DenisZakharov2), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -94,6 +94,12 @@ metadata:
    *Критерий: каждое число в тексте есть в `metrics.json`.*
 7. **Написать выводы.** Используйте `templates/report.md.tmpl`.
    *Критерий: методология, допущения, интерпретация, риски, следующие шаги.*
+7.5. **Презентация / отчёт (если запрошен PPTX, PDF или DOCX).**
+   - Если пользователь явно не указал формат, объём, аудиторию или стиль — активируй опросник из `references/presentation-questionnaire.md`. Задай не больше 10 ключевых вопросов.
+   - После ответов выбери режим (`executive` / `keynote` / `balanced`) и параметры.
+   - Если пользователь предоставил шаблон (`.pptx` для PPTX) — передай его в генератор через `--pptx-template`.
+   - Генератор обязан соблюдать правила из `references/presentation-quality.md` (нет наложений, всё помещается, ≤3 цвета и ≤3 размера основного текста). Для PDF и DOCX применяются те же принципы качества вёрстки, адаптированные под страничный формат.
+   *Критерий: документ открывается без наложений, текст читаем, режим соответствует запросу.*
 8. **Отдать файлы.** Проверьте, что отчёт открывается и графики на месте.
    *Критерий: чек-лист из раздела «Проверка результата» пройден.*
 
@@ -132,7 +138,7 @@ CSV, XLS, XLSX, ODS, Parquet, Feather/Arrow IPC. Широкие листы Excel
 - `metrics.csv` — плоский список чисел для сверки: разделы отчёта, ключевые
   показатели и юнит-экономика (`section,metric,dimension,value`).
 - `charts/*.png` — графики, только если в данных есть что рисовать.
-- `financial_analyst_report.{docx,pdf,xlsx,pptx,rtf}` — отчёт с таблицами и графиками.
+- `financial_analyst_report.{docx,pdf,xlsx,pptx,rtf}` — отчёт с таблицами и графиками. PPTX поддерживает режимы `executive`/`keynote`/`balanced` и пользовательский шаблон (`--pptx-template`); всегда соблюдает правила качества из `references/presentation-quality.md`.
 - `report.html` — интерактивный дашборд (при рыночном ряде) или статический отчёт.
 
 Интерпретацию и рекомендации скрипт не пишет: это делает агент по шаблону.
@@ -216,6 +222,8 @@ python scripts/check_skill.py
 | `references/cohorts.md` | Когорты, окна, цензурирование |
 | `references/design-guide.md` | Палитра, типографика, графики |
 | `references/style-ru.md` | Языковые правила и линтер |
+| `references/presentation-quality.md` | Жёсткие правила качества слайдов (нет наложений, лимиты шрифтов) |
+| `references/presentation-questionnaire.md` | Опросник, если пользователь не указал предпочтения по презентации |
 | `references/examples.md` | Примеры запросов |
 | `scripts/finanalyst/config.py` | YAML-конфиг пайплайна (`PipelineConfig`, `merge_configs`) |
 | `scripts/finanalyst/adapters/postgres.py` | PostgreSQL-адаптер (SQLAlchemy, streaming) |
