@@ -202,3 +202,120 @@ def test_pptx_table_row_limit(sample_dir, tmp_path):
             if shape.has_table:
                 assert len(shape.table.rows) <= 9, len(shape.table.rows)
 
+
+def _pptx_paragraphs(prs):
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                yield from shape.text_frame.paragraphs
+            if shape.has_table:
+                for row in shape.table.rows:
+                    for cell in row.cells:
+                        yield from cell.text_frame.paragraphs
+
+
+def _paragraph_color(paragraph):
+    try:
+        return str(paragraph.font.color.rgb)
+    except (AttributeError, ValueError, TypeError):
+        return None
+
+
+def test_pptx_quality_rules(tmp_path):
+    """Гарантии из references/presentation-quality.md: safe area, отсутствие
+    наложений, не больше трёх размеров и трёх цветов текста, режимы плотности."""
+    from itertools import combinations
+
+    from finanalyst.reporting import write_pptx
+
+    frame = pd.DataFrame({f"column_{i}": [f"значение {i}-{n}" for n in range(25)]
+                          for i in range(9)})
+    report = ReportData(title="Очень длинный заголовок отчёта " * 6,
+                        subtitle="Тестовая выгрузка " * 8,
+                        sections=[("Широкий раздел", frame, "")])
+
+    rows_by_mode = {}
+    for mode in ("executive", "keynote", "balanced"):
+        path = write_pptx(report, tmp_path / f"{mode}.pptx", mode=mode)
+        prs = pptx.Presentation(path)
+        width = prs.slide_width / 914400
+        height = prs.slide_height / 914400
+        sizes, colors = set(), set()
+        data_rows = []
+        for slide in prs.slides:
+            boxes = [(shape.left / 914400, shape.top / 914400,
+                      (shape.left + shape.width) / 914400,
+                      (shape.top + shape.height) / 914400) for shape in slide.shapes]
+            for left, top, right, bottom in boxes:
+                assert left >= 0.5 - 0.01 and top >= 0.5 - 0.01, (mode, left, top)
+                assert right <= width - 0.5 + 0.01 and bottom <= height - 0.5 + 0.01, \
+                    (mode, right, bottom)
+            for box_a, box_b in combinations(boxes, 2):
+                overlap_w = min(box_a[2], box_b[2]) - max(box_a[0], box_b[0])
+                overlap_h = min(box_a[3], box_b[3]) - max(box_a[1], box_b[1])
+                assert overlap_w <= 0.01 or overlap_h <= 0.01, (mode, box_a, box_b)
+            data_rows += [len(shape.table.rows) - 1 for shape in slide.shapes
+                          if shape.has_table]
+        for paragraph in _pptx_paragraphs(prs):
+            if paragraph.font.size is not None:
+                sizes.add(round(paragraph.font.size.pt))
+            if paragraph.text.strip():
+                colors.add(_paragraph_color(paragraph))
+        assert len(sizes) <= 3, (mode, sizes)
+        assert None not in colors, (mode, colors)
+        assert len(colors) <= 3, (mode, colors)
+        rows_by_mode[mode] = max(data_rows)
+
+    assert rows_by_mode == {"executive": 10, "keynote": 6, "balanced": 8}
+
+
+def test_pptx_custom_template(tmp_path):
+    """Шаблон задаёт размер слайда, шрифт темы не перебивается Calibri."""
+    from finanalyst.reporting import write_pptx
+
+    template = tmp_path / "brand.pptx"
+    base = pptx.Presentation()
+    base.slide_width = pptx.util.Inches(10)
+    base.slide_height = pptx.util.Inches(5.625)
+    base.save(template)
+
+    report = ReportData(title="Отчёт", subtitle="Тест",
+                        sections=[("Раздел", pd.DataFrame({"a": range(1, 13)}), "")])
+    path = write_pptx(report, tmp_path / "templated.pptx", template_path=template)
+    prs = pptx.Presentation(path)
+    assert prs.slide_width == pptx.util.Inches(10)
+    assert prs.slide_height == pptx.util.Inches(5.625)
+    assert "Calibri" not in prs.slides[0]._element.xml
+
+
+def test_pptx_cli_presentation_flags(sample_dir, tmp_path):
+    """CLI передаёт режим и шаблон в генератор."""
+    template = tmp_path / "brand.pptx"
+    base = pptx.Presentation()
+    base.slide_width = pptx.util.Inches(10)
+    base.slide_height = pptx.util.Inches(5.625)
+    base.save(template)
+
+    out = tmp_path / "out"
+    main(["--data-dir", str(sample_dir), "--out", str(out), "--format", "pptx",
+          "--presentation-mode", "keynote", "--pptx-template", str(template), "--quiet"])
+    prs = pptx.Presentation(out / "financial_analyst_report.pptx")
+    assert prs.slide_width == pptx.util.Inches(10)
+    rows = [len(shape.table.rows) - 1 for slide in prs.slides
+            for shape in slide.shapes if shape.has_table]
+    assert rows and max(rows) <= 6
+
+
+def test_pptx_yaml_presentation_mode(sample_dir, tmp_path):
+    """Режим из YAML действует, пока CLI-флаг не передан явно."""
+    config = tmp_path / "config.yaml"
+    config.write_text("presentation:\n  mode: keynote\n", encoding="utf-8")
+
+    out = tmp_path / "out"
+    main(["--config", str(config), "--data-dir", str(sample_dir), "--out", str(out),
+          "--format", "pptx", "--quiet"])
+    prs = pptx.Presentation(out / "financial_analyst_report.pptx")
+    rows = [len(shape.table.rows) - 1 for slide in prs.slides
+            for shape in slide.shapes if shape.has_table]
+    assert rows and max(rows) <= 6
+

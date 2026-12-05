@@ -14,6 +14,10 @@ from ..utils import log
 def _stage_reports(p: _Pipeline) -> None:
     """Финальные отчёты: DOCX/PDF/XLSX/PPTX/RTF, HTML-версия и итоговый лог."""
     assert p.quality is not None
+    meta = dict(p.metrics_payload["meta"])
+    presentation = p.config.presentation or {}
+    meta["presentation_mode"] = presentation.get("mode", "balanced")
+    meta["pptx_template"] = presentation.get("template")
     report = ReportData(
         title=p.args.title,
         subtitle=f"Источник: {p.data_dir.name}",
@@ -24,7 +28,7 @@ def _stage_reports(p: _Pipeline) -> None:
         sections=p.sections,
         quality=quality_frame(p.quality),
         charts=p.charts,
-        meta=dict(p.metrics_payload["meta"]),
+        meta=meta,
     )
     created = write_reports(report, p.out_dir, [f for f in p.formats if f != "html"])
 

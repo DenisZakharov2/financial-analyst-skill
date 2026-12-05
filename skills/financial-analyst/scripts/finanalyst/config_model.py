@@ -119,6 +119,13 @@ class ScenarioConfig(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
+class PresentationConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["executive", "keynote", "balanced"] = "balanced"
+    template: Optional[str] = None
+
+
 class PipelineConfigModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -163,6 +170,7 @@ class PipelineConfigModel(BaseModel):
 
     # Метаданные
     title: str = "Финансовый аналитический отчёт"
+    presentation: PresentationConfig = Field(default_factory=PresentationConfig)
 
     @model_validator(mode="after")
     def _check_source_consistency(self) -> "PipelineConfigModel":

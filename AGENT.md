@@ -27,6 +27,8 @@ Options:
   --data-dir PATH            Directory with table files (required for files)
   --out PATH                 Output directory (default: ./reports)
   --format LIST              Report formats: docx,pdf,xlsx,pptx,rtf,html
+  --pptx-template PATH       Custom .pptx template (theme, layouts, slide size)
+  --presentation-mode MODE   PPTX density: executive | keynote | balanced
   --chart-formats LIST       Chart formats: png,svg (default: both)
   --strict                   Exit code 2 on quality gate failure
   --pii-mode {strict,redact,off}  PII handling (default: strict)
@@ -178,6 +180,18 @@ financial-analyst query --metric par_30 \
   --filter "product_type=consumer" \
   --filter "region=moscow" \
   --json
+```
+
+### Презентация / отчёт
+Если пользователь просит PPTX, PDF или DOCX и не указал стиль:
+1. Задай вопросы из `references/presentation-questionnaire.md` (≤10).
+2. Выбери mode и template (если применимо).
+3. Запусти генерацию в нужном формате с соответствующими параметрами.
+4. Проверь, что результат соответствует `references/presentation-quality.md`.
+
+```bash
+financial-analyst --data-dir ./data --out ./reports --format pptx \
+  --presentation-mode executive --pptx-template ./brand.pptx
 ```
 
 ## Error Handling

@@ -84,6 +84,11 @@ class PipelineConfig:
     # Метаданные отчёта
     title: str = "Финансовый аналитический отчёт"
 
+    # Презентация: режим плотности и пользовательский шаблон
+    presentation: dict[str, Any] = field(
+        default_factory=lambda: {"mode": "balanced", "template": None}
+    )
+
     # Визуализация (темы, DPI, палитры)
     visuals: dict[str, Any] = field(default_factory=lambda: {
         "theme": "banking_light",      # banking_light | banking_dark | minimal
@@ -132,7 +137,7 @@ class PipelineConfig:
             "strict", "pii_mode", "quality_thresholds", "output_formats",
             "chunksize", "ab_test", "segmentation", "cohort",
             "migration", "vintage", "credit_risk", "drivers", "comparison", "plugins", "scenario", "title",
-            "visuals",
+            "visuals", "presentation",
         }
         filtered = {k: v for k, v in data.items() if k in known_fields}
         return cls(**filtered)
@@ -187,6 +192,7 @@ class PipelineConfig:
             "scenario": self.scenario,
             "title": self.title,
             "visuals": self.visuals,
+            "presentation": self.presentation,
         }
 
 
@@ -370,6 +376,14 @@ def merge_configs(
                     result.scenario["params"][key] = float(val)
                 except ValueError:
                     result.scenario["params"][key] = val
+
+    # Презентация: CLI перекрывает YAML только при явном указании флага
+    presentation_mode = cli_args.get("presentation_mode")
+    if presentation_mode and (parser_defaults is None
+                              or presentation_mode != parser_defaults.get("presentation_mode")):
+        result.presentation = {**(result.presentation or {}), "mode": presentation_mode}
+    if cli_args.get("pptx_template"):
+        result.presentation = {**(result.presentation or {}), "template": str(cli_args["pptx_template"])}
 
     # Визуализация: CLI overrides для config.visuals
     visuals_keys = {

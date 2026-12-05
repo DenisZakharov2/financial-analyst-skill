@@ -24,6 +24,11 @@ output_formats:
 # Заголовок отчёта
 title: "Финансовый аналитический отчёт"
 
+# Презентация (PPTX)
+presentation:
+  mode: balanced          # executive | keynote | balanced
+  template: null          # путь к .pptx-шаблону или null
+
 # PostgreSQL (для source=postgres)
 postgres:
   host: localhost
