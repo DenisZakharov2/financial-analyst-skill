@@ -776,8 +776,8 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
         presentation.slide_layouts[-1],
     )
 
-    slide_width = presentation.slide_width / 914400
-    slide_height = presentation.slide_height / 914400
+    slide_width = (presentation.slide_width or Inches(13.333)) / 914400
+    slide_height = (presentation.slide_height or Inches(7.5)) / 914400
     margin = PPTX_SAFE_MARGIN
     content_width = slide_width - 2 * margin
     title_top = margin
