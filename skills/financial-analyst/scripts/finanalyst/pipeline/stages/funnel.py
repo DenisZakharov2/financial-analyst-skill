@@ -34,8 +34,26 @@ def _stage_funnel(p: _Pipeline) -> None:
                                  funnel_table_name))
     p.headline.append(headline_row("Участников воронки", funnel["entities"], funnel["entity"],
                                  funnel_table_name, digits=0))
-    _safe_chart(p, "Воронка продаж", "Ошибка построения графика воронки",
-                lambda: chart_funnel(funnel["rows"], p.charts_dir / "funnel.png", p.chart_formats))
+    funnel_frame = funnel["rows"]
+    if "from_start_pct" in funnel_frame.columns and "stage" in funnel_frame.columns:
+        funnel_categories = funnel_frame["stage"].astype(str).tolist()[:8]
+        funnel_values = funnel_frame["from_start_pct"].astype(float).tolist()[:8]
+    else:
+        funnel_categories, funnel_values = [], []
+    _safe_chart(
+        p,
+        "Воронка продаж",
+        "Ошибка построения графика воронки",
+        lambda: chart_funnel(funnel_frame, p.charts_dir / "funnel.png", p.chart_formats),
+        spec={
+            "type": "column",
+            "categories": funnel_categories,
+            "series": {"Доля от числа лидов": funnel_values},
+            "source": funnel_table_name,
+            "show_data_labels": len(funnel_categories) <= 8,
+            "number_format": "0.0",
+        },
+    )
 
     # --- Поэтапный TAT и SLA ---
     sales_for_tat = p.tables.get("sales") if funnel_table_name == "funnel_events" else None

@@ -40,7 +40,7 @@ def _config_hash(config) -> str:
     d = {}
     for key in ("source", "data_dir", "forecast_horizon", "forecast_band",
                 "forecast_model", "strict", "pii_mode", "quality_thresholds",
-                "output_formats", "chunksize", "postgres"):
+                "output_formats", "chunksize", "postgres", "presentation", "visuals", "branding"):
         val = getattr(config, key, None)
         if val is not None:
             d[key] = val

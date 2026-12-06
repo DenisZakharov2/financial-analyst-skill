@@ -84,12 +84,28 @@ class PipelineConfig:
     # Метаданные отчёта
     title: str = "Финансовый аналитический отчёт"
 
-    # Презентация: режим плотности и пользовательский шаблон
+    # Презентация: режим плотности, пользовательский шаблон и брендинг
     presentation: dict[str, Any] = field(
-        default_factory=lambda: {"mode": "balanced", "template": None}
+        default_factory=lambda: {
+            "mode": "balanced",
+            "template": None,
+            "include_kpi_slide": True,
+            "max_slides": 12,
+            "native_charts": True,
+            "native_charts_max_categories": 8,
+        }
     )
 
-    # Визуализация (темы, DPI, палитры)
+    # Брендинг отчёта (PPTX и прочие форматы)
+    branding: dict[str, Any] = field(default_factory=lambda: {
+        "logo_path": None,
+        "logo_height_inches": 0.4,
+        "primary_color": None,
+        "footer_text": "Financial Analyst Skill",
+        "show_page_numbers": True,
+    })
+
+    # Визуализация (темы, DPI, палитры, безопасная вёрстка графиков)
     visuals: dict[str, Any] = field(default_factory=lambda: {
         "theme": "banking_light",      # banking_light | banking_dark | minimal
         "dpi": 300,                    # 72..600
@@ -100,6 +116,9 @@ class PipelineConfig:
         "show_watermark": False,       # водяной знак
         "chart_width_inches": 10,
         "chart_height_inches": 6,
+        "legend_position": "outside",  # outside | inside | none
+        "data_labels": "auto",         # auto | always | never
+        "safe_margins": True,          # reserved place under title/footer
     })
 
     @classmethod
@@ -137,7 +156,7 @@ class PipelineConfig:
             "strict", "pii_mode", "quality_thresholds", "output_formats",
             "chunksize", "ab_test", "segmentation", "cohort",
             "migration", "vintage", "credit_risk", "drivers", "comparison", "plugins", "scenario", "title",
-            "visuals", "presentation",
+            "visuals", "presentation", "branding",
         }
         filtered = {k: v for k, v in data.items() if k in known_fields}
         return cls(**filtered)
@@ -382,6 +401,10 @@ def merge_configs(
     if presentation_mode and (parser_defaults is None
                               or presentation_mode != parser_defaults.get("presentation_mode")):
         result.presentation = {**(result.presentation or {}), "mode": presentation_mode}
+    if cli_args.get("include_kpi_slide") is not None:
+        result.presentation = {**(result.presentation or {}), "include_kpi_slide": cli_args["include_kpi_slide"]}
+    if cli_args.get("max_slides") is not None:
+        result.presentation = {**(result.presentation or {}), "max_slides": cli_args["max_slides"]}
     if cli_args.get("pptx_template"):
         result.presentation = {**(result.presentation or {}), "template": str(cli_args["pptx_template"])}
 
@@ -393,6 +416,9 @@ def merge_configs(
         "chart_font": "font_family",
         "chart_width": "chart_width_inches",
         "chart_height": "chart_height_inches",
+        "chart_legend_position": "legend_position",
+        "chart_data_labels": "data_labels",
+        "chart_safe_margins": "safe_margins",
         "chart_formats": "formats",  # будет обработано отдельно в _prepare_dirs
     }
     if any(cli_args.get(k) is not None for k in visuals_keys if k != "chart_formats"):
@@ -404,5 +430,22 @@ def merge_configs(
             value = cli_args.get(cli_key)
             if value is not None:
                 result.visuals[visuals_key] = value
+
+    # Брендинг: CLI перекрывает YAML только при явном указании флага
+    branding_keys = {
+        "branding_logo": "logo_path",
+        "branding_footer": "footer_text",
+        "branding_primary_color": "primary_color",
+    }
+    if any(cli_args.get(k) is not None for k in branding_keys):
+        if not result.branding:
+            result.branding = {}
+        for cli_key, branding_key in branding_keys.items():
+            value = cli_args.get(cli_key)
+            if value is not None:
+                if cli_key == "branding_logo":
+                    result.branding[branding_key] = str(value)
+                else:
+                    result.branding[branding_key] = value
 
     return result

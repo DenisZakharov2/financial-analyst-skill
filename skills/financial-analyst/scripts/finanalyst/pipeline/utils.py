@@ -148,17 +148,21 @@ def records(frame: pd.DataFrame | None) -> list[dict]:
     return clean.to_dict(orient="records")
 
 
-def _safe_chart(p, key: str, warning: str, build) -> None:
+def _safe_chart(p, key: str, warning: str, build, spec: dict | None = None) -> None:
     """Строит график и кладёт его в p.charts.
 
     Обход бага tight_layout в matplotlib: RecursionError на новых версиях Python
     ожидаем и молча пропускается, прочий сбой превращается в предупреждение,
     чтобы ошибка одного графика не ломала весь отчёт.
+
+    spec — опциональное описание нативного графика PowerPoint для этого ключа.
     """
     try:
         chart = build()
         if chart:
             p.charts[key] = chart
+            if spec is not None:
+                p.chart_specs[key] = spec
     except RecursionError:
         pass
     except Exception as e:

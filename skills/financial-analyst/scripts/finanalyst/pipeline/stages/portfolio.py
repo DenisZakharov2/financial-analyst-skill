@@ -68,5 +68,20 @@ def _stage_portfolio(p: _Pipeline) -> None:
     if totals.get("par30_pct") is not None:
         p.headline.append(headline_row("PAR 30", totals["par30_pct"], "%",
                                      "portfolio.dpd"))
-    _safe_chart(p, "Портфель по типам продуктов", "Ошибка построения графика портфеля",
-                lambda: chart_portfolio(frame, p.charts_dir / "portfolio.png", p.chart_formats))
+    frame_for_chart = frame.dropna(subset=["product_type", "total_balance"]).sort_values("total_balance", ascending=False)
+    categories = frame_for_chart["product_type"].astype(str).tolist()[:8]
+    values = (frame_for_chart["total_balance"].astype(float) / 1e6).tolist()
+    _safe_chart(
+        p,
+        "Портфель по типам продуктов",
+        "Ошибка построения графика портфеля",
+        lambda: chart_portfolio(frame, p.charts_dir / "portfolio.png", p.chart_formats),
+        spec={
+            "type": "bar",
+            "categories": categories,
+            "series": {"Остаток, млн руб.": values},
+            "source": "portfolio",
+            "show_data_labels": len(categories) <= 8,
+            "number_format": "0.0",
+        },
+    )

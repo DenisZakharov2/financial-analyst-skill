@@ -282,9 +282,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--title", default="Финансовый аналитический отчёт")
     parser.add_argument("--pptx-template", type=Path, default=None,
                         help="Путь к пользовательскому шаблону .pptx")
-    parser.add_argument("--presentation-mode", choices=["executive", "keynote", "balanced"],
+    parser.add_argument("--presentation-mode", choices=["executive", "keynote", "balanced", "board"],
                         default="balanced",
-                        help="Плотность PPTX: executive | keynote | balanced (по умолчанию balanced)")
+                        help="Плотность PPTX: executive | keynote | balanced | board (по умолчанию balanced)")
+    parser.add_argument("--include-kpi-slide", action="store_true", default=None,
+                        help="Показать карточки KPI на первом содержательном слайде")
+    parser.add_argument("--no-include-kpi-slide", action="store_false", dest="include_kpi_slide", default=None,
+                        help="Не показывать карточки KPI")
+    parser.add_argument("--max-slides", type=int, default=None,
+                        help="Максимум слайдов в режиме board (по умолчанию 12)")
     # Визуализация (CLI overrides для YAML config.visuals)
     parser.add_argument("--chart-theme", default=None, choices=["banking_light", "banking_dark", "minimal"],
                         help="Тема графиков (перезаписывает YAML config.visuals.theme)")
@@ -298,6 +304,21 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Ширина графика в дюймах (перезаписывает YAML config.visuals.chart_width_inches)")
     parser.add_argument("--chart-height", type=float, default=None,
                         help="Высота графика в дюймах (перезаписывает YAML config.visuals.chart_height_inches)")
+    parser.add_argument("--chart-legend-position", default=None, choices=["outside", "inside", "none"],
+                        help="Расположение легенды (перезаписывает YAML config.visuals.legend_position)")
+    parser.add_argument("--chart-data-labels", default=None, choices=["auto", "always", "never"],
+                        help="Подписи значений на графиках (перезаписывает YAML config.visuals.data_labels)")
+    parser.add_argument("--chart-safe-margins", action="store_true", default=None,
+                        help="Резерв места под заголовок и футер на графиках")
+    parser.add_argument("--chart-no-safe-margins", action="store_false", dest="chart_safe_margins", default=None,
+                        help="Отключить резерв места под заголовок и футер на графиках")
+    # Брендинг
+    parser.add_argument("--branding-logo", type=Path, default=None,
+                        help="Путь к логотипу (только левый верхний угол, высота ≤ 0.45 дюйма)")
+    parser.add_argument("--branding-footer", default=None,
+                        help="Текст футера отчёта")
+    parser.add_argument("--branding-primary-color", default=None,
+                        help="Первичный цвет бренда (#RRGGBB)")
     parser.add_argument("--quiet", action="store_true")
 
     # Pipeline v2 flag (Sprint 5) — скрыт в 2.3.1 (G)

@@ -38,10 +38,21 @@ def _stage_macro_tables(p: _Pipeline) -> None:
                 period_start=lambda d: period_labels(d["period_start"]))
             columns = [c for c in ("period_start", group_col, value_col, "_z") if c and c in view_a.columns]
             p.sections.append((f"{title}: аномалии", view_a[columns], ""))
-        _safe_chart(p, f"{title}: динамика", f"Ошибка построения графика {title}",
-                    lambda key=key, totals=totals, value_col=value_col, title=title:
-                    chart_series(totals, value_col, "period_start",
-                                 p.charts_dir / f"{key}.png", title=f"{title}: динамика", chart_formats=p.chart_formats))
+        _safe_chart(
+            p,
+            f"{title}: динамика",
+            f"Ошибка построения графика {title}",
+            lambda key=key, totals=totals, value_col=value_col, title=title:
+            chart_series(totals, value_col, "period_start",
+                         p.charts_dir / f"{key}.png", title=f"{title}: динамика", chart_formats=p.chart_formats),
+            spec={
+                "type": "line",
+                "categories": totals["period_start"].astype(str).tolist()[:8],
+                "series": {title: totals[value_col].astype(float).tolist()[:8]},
+                "source": "macro_survey",
+                "show_data_labels": False,
+            },
+        )
         p.headline.append(headline_row(f"{title} (последнее)", totals[value_col].iloc[-1],
                                      "млн руб.", key))
         p.metrics_payload["sections"][key] = {

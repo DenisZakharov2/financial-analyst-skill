@@ -60,9 +60,22 @@ def _stage_macro(p: _Pipeline) -> None:
     }
     p.headline.append(headline_row(f"{short(indicator)} (последнее)", series["value"].iloc[-1],
                                  "п.", f"macro_survey, {industry}"))
-    _safe_chart(p, "Динамика по отрасли", "Ошибка построения графика макро-динамики",
-                lambda: chart_series(series, "value", "period_start", p.charts_dir / "macro.png",
-                                     label=industry, chart_formats=p.chart_formats))
+    macro_categories = series["period_start"].astype(str).tolist()[:8]
+    macro_values = series["value"].astype(float).tolist()[:8]
+    _safe_chart(
+        p,
+        "Динамика по отрасли",
+        "Ошибка построения графика макро-динамики",
+        lambda: chart_series(series, "value", "period_start", p.charts_dir / "macro.png",
+                             label=industry, chart_formats=p.chart_formats),
+        spec={
+            "type": "line",
+            "categories": macro_categories,
+            "series": {indicator: macro_values},
+            "source": "macro_survey",
+            "show_data_labels": False,
+        },
+    )
     if not anomalies.empty:
         _safe_chart(p, "Аномалии по отрасли", "Ошибка построения графика аномалий",
                     lambda: chart_anomalies(anomalies, p.charts_dir / "anomalies.png", label=industry, chart_formats=p.chart_formats))
@@ -86,8 +99,19 @@ def _stage_macro(p: _Pipeline) -> None:
             model_note = (f"MAE: {forecast['mae']}; "
                           f"MAPE: {forecast['mape_pct'] if forecast['mape_pct'] is not None else '— (все факты в бэктесте = 0)'} %")
         p.sections.append(("Прогноз: значения", frame, model_note))
-        _safe_chart(p, "Прогноз по сценариям", "Ошибка построения графика прогноза",
-                    lambda: chart_forecast(forecast, p.charts_dir / "forecast.png", chart_formats=p.chart_formats))
+        _safe_chart(
+            p,
+            "Прогноз по сценариям",
+            "Ошибка построения графика прогноза",
+            lambda: chart_forecast(forecast, p.charts_dir / "forecast.png", chart_formats=p.chart_formats),
+            spec={
+                "type": "line",
+                "categories": forecast.get("periods", []),
+                "series": {name: values for name, values in forecast.get("scenarios", {}).items()},
+                "source": "finance",
+                "show_data_labels": False,
+            },
+        )
 
     # Корреляции показателей внутри отрасли: перестановочный p-value не даёт
     # принять случайную связь за вывод, число проверенных пар фиксируется.

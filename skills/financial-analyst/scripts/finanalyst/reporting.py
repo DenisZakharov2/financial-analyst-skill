@@ -208,6 +208,7 @@ class ReportData:
     sections: list[tuple[str, pd.DataFrame, str]] = field(default_factory=list)
     quality: pd.DataFrame | None = None
     charts: dict[str, Path] = field(default_factory=dict)
+    chart_specs: dict[str, dict] = field(default_factory=dict)
     meta: dict = field(default_factory=dict)
     insights: list[dict] = field(default_factory=list)
 
@@ -763,6 +764,150 @@ def _insight_line(insights: list[dict]) -> str | None:
     return driver or value or None
 
 
+def _rgb_from_hex(hex_str: str | None, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Распарсить #RRGGBB в кортеж RGB; при ошибке — fallback."""
+    if not hex_str or not hex_str.startswith("#") or len(hex_str) != 7:
+        return fallback
+    try:
+        return tuple(int(hex_str[i:i + 2], 16) for i in (1, 3, 5))  # type: ignore[return-value]
+    except ValueError:
+        return fallback
+
+
+def _add_kpi_cards(slide, kpis: list[dict], left: float, top: float,
+                   width: float, height: float, font_family: str | None) -> None:
+    """Карточки KPI: до 6 карточек в 2 строки по 3, без наложений, одинакового размера."""
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+    from pptx.util import Inches, Pt
+
+    colors = {
+        "positive": RGBColor(0x19, 0x6F, 0x3D),
+        "negative": RGBColor(0xC0, 0x39, 0x2B),
+        "neutral": RGBColor(0x1B, 0x4F, 0x72),
+    }
+
+    card_w = width / 3 - 0.15
+    card_h = min(1.7, height / 2 - 0.15)
+    gap_x = 0.15
+    gap_y = 0.15
+    start_x = left + 0.15
+    start_y = top
+
+    for i, kpi in enumerate(kpis[:6]):
+        row, col = divmod(i, 3)
+        cx = start_x + col * (card_w + gap_x)
+        cy = start_y + row * (card_h + gap_y)
+
+        shape = slide.shapes.add_shape(
+            MSO_SHAPE.ROUNDED_RECTANGLE,
+            Inches(cx), Inches(cy), Inches(card_w), Inches(card_h)
+        )
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = RGBColor(0xF8, 0xF9, 0xF9)
+        shape.line.color.rgb = RGBColor(0xE5, 0xE8, 0xE8)
+        shape.adjustments[0] = 0.1
+
+        tf = shape.text_frame
+        tf.word_wrap = True
+        tf.auto_size = None
+        tf.margin_left = Inches(0.1)
+        tf.margin_right = Inches(0.1)
+        tf.margin_top = Inches(0.12)
+        tf.margin_bottom = Inches(0.12)
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+
+        p = tf.paragraphs[0]
+        p.text = str(kpi.get("value", "—"))
+        p.font.size = Pt(24)
+        p.font.bold = True
+        p.font.color.rgb = colors.get(kpi.get("sentiment", "neutral"), colors["neutral"])
+        p.font.name = font_family
+        p.alignment = PP_ALIGN.CENTER
+
+        p2 = tf.add_paragraph()
+        p2.text = _clip_text(kpi.get("label", ""), 22)
+        p2.font.size = Pt(11)
+        p2.font.color.rgb = RGBColor(0x2C, 0x3E, 0x50)
+        p2.font.name = font_family
+        p2.alignment = PP_ALIGN.CENTER
+        p2.space_before = Pt(4)
+
+        if kpi.get("delta"):
+            p3 = tf.add_paragraph()
+            p3.text = str(kpi["delta"])
+            p3.font.size = Pt(10)
+            p3.font.color.rgb = colors.get(kpi.get("sentiment", "neutral"), colors["neutral"])
+            p3.font.name = font_family
+            p3.alignment = PP_ALIGN.CENTER
+
+
+def _add_native_chart(slide, spec: dict, left: float, top: float,
+                      width: float, height: float, font_family: str | None) -> None:
+    """Нативный график PowerPoint (вместо PNG) для категорийных данных."""
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+    from pptx.util import Inches, Pt
+
+    chart_type = spec.get("type", "column")
+    categories = spec.get("categories", [])
+    series = spec.get("series", {})
+    title = spec.get("title", "")
+    show_labels = spec.get("show_data_labels", False)
+    legend_pos = spec.get("legend_position", "bottom")
+
+    type_map = {
+        "column": XL_CHART_TYPE.COLUMN_CLUSTERED,
+        "bar": XL_CHART_TYPE.BAR_CLUSTERED,
+        "line": XL_CHART_TYPE.LINE,
+        "stacked_column": XL_CHART_TYPE.COLUMN_STACKED,
+    }
+    xl_type = type_map.get(chart_type, XL_CHART_TYPE.COLUMN_CLUSTERED)
+
+    safe_categories = [_clip_text(c, 18) for c in categories]
+    chart_data = CategoryChartData()
+    chart_data.categories = safe_categories
+    for name, values in series.items():
+        chart_data.add_series(_clip_text(name, 22), values)
+
+    graphic_frame = slide.shapes.add_chart(
+        xl_type,
+        Inches(left), Inches(top), Inches(width), Inches(height),
+        chart_data,
+    )
+    chart = graphic_frame.chart
+
+    if legend_pos == "none" or len(series) <= 1:
+        chart.has_legend = False
+    else:
+        chart.has_legend = True
+        pos_map = {"bottom": XL_LEGEND_POSITION.BOTTOM, "right": XL_LEGEND_POSITION.RIGHT}
+        chart.legend.position = pos_map.get(legend_pos, XL_LEGEND_POSITION.BOTTOM)
+        chart.legend.include_in_layout = False
+        chart.legend.font.size = Pt(10)
+
+    if title:
+        chart.has_title = True
+        chart.chart_title.text_frame.text = _clip_text(title, 60)
+        chart.chart_title.text_frame.paragraphs[0].font.size = Pt(14)
+
+    if show_labels and len(categories) <= 8:
+        plot = chart.plots[0]
+        plot.has_data_labels = True
+        data_labels = plot.data_labels
+        data_labels.font.size = Pt(9)
+        data_labels.font.bold = False
+        from pptx.enum.chart import XL_DATA_LABEL_POSITION
+        data_labels.position = XL_DATA_LABEL_POSITION.OUTSIDE_END
+
+    if chart.category_axis:
+        chart.category_axis.tick_labels.font.size = Pt(10)
+    if chart.value_axis:
+        chart.value_axis.tick_labels.font.size = Pt(10)
+        chart.value_axis.has_major_gridlines = True
+
+
 def _split_dataframe_for_slides(frame: pd.DataFrame, max_rows: int = 8,
                                 max_cols: int = 6) -> list[pd.DataFrame]:
     """Разбить таблицу на части, которые помещаются на слайд."""
@@ -776,7 +921,8 @@ def _split_dataframe_for_slides(frame: pd.DataFrame, max_rows: int = 8,
 
 
 def write_pptx(report: ReportData, path: Path, template_path: Path | None = None,
-               mode: str | None = None) -> Path:
+               mode: str | None = None,
+               chart_specs: dict[str, dict] | None = None) -> Path:
     """PPTX с safe area, тремя размерами шрифта и тремя цветами текста.
 
     template_path — опциональный .pptx-шаблон; mode — executive | keynote | balanced.
@@ -788,6 +934,9 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
 
     template = template_path if template_path is not None else report.meta.get("pptx_template")
     mode = mode or report.meta.get("presentation_mode") or "balanced"
+    presentation_cfg = report.meta.get("presentation") or {}
+    branding = report.meta.get("branding") or {}
+    chart_specs = chart_specs or report.chart_specs or {}
 
     if template:
         template = Path(template)
@@ -824,8 +973,9 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
                           font_family=font_family)
 
     def add_footer(slide) -> None:
-        box = _safe_add_textbox(slide, slide_width - margin - 0.7, footer_top, 0.7, 0.3,
-                                str(len(presentation.slides)), PPTX_SMALL_PT,
+        footer = branding.get("footer_text", "Financial Analyst Skill")
+        box = _safe_add_textbox(slide, slide_width - margin - 0.9, footer_top, 0.9, 0.3,
+                                footer, PPTX_SMALL_PT,
                                 color_key="muted", font_family=font_family)
         box.text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
 
@@ -842,6 +992,15 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
                       footer_text, PPTX_SMALL_PT, color_key="muted",
                       font_family=font_family)
     add_footer(slide)
+
+    # KPI-слайд для режима board (или когда include_kpi_slide включён)
+    include_kpi = presentation_cfg.get("include_kpi_slide", True)
+    if include_kpi and report.headline:
+        slide = presentation.slides.add_slide(blank_layout)
+        add_title(slide, "Ключевые показатели")
+        _add_kpi_cards(slide, report.headline[:6], margin, content_top,
+                       content_width, content_bottom - content_top, font_family)
+        add_footer(slide)
 
     content_sections = [(name, frame) for name, frame, _ in report.sections
                         if frame is not None and not frame.empty]
@@ -860,16 +1019,29 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
                           PPTX_BODY_PT, font_family=font_family)
         add_footer(slide)
 
-    # Режим задаёт плотность таблиц.
+    # Режим задаёт плотность таблиц и лимит слайдов.
     max_rows = {"executive": 10, "keynote": 6}.get(mode, 8)
     max_cols = {"executive": 7, "keynote": 5}.get(mode, 6)
     fit_rows = int((content_bottom - content_top - PPTX_TABLE_HEADER_IN) // PPTX_TABLE_ROW_IN)
     max_rows = max(2, min(max_rows, fit_rows))
+    max_slides = int(presentation_cfg.get("max_slides", 12))
+    slides_limit = max_slides if mode == "board" else None
+
+    slides_added = 1  # титльный слайд уже добавлен
+    if include_kpi and report.headline:
+        slides_added += 1
+    if len(content_sections) + len(charts) > 4:
+        slides_added += 1  # слайд содержания
 
     for name, frame in content_sections:
+        if slides_limit is not None and slides_added >= slides_limit:
+            break
         parts = _split_dataframe_for_slides(frame, max_rows=max_rows, max_cols=max_cols)
         for index, part in enumerate(parts):
+            if slides_limit is not None and slides_added >= slides_limit:
+                break
             slide = presentation.slides.add_slide(blank_layout)
+            slides_added += 1
             title = name if len(parts) == 1 else f"{name} ({index + 1}/{len(parts)})"
             add_title(slide, title)
 
@@ -909,30 +1081,52 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
             add_footer(slide)
 
     for name, chart_path in charts:
+        if slides_limit is not None and slides_added >= slides_limit:
+            break
         slide = presentation.slides.add_slide(blank_layout)
+        slides_added += 1
         add_title(slide, _chart_title(name))
 
-        # Оставляем место под строку insight в режимах keynote/balanced
-        insight = _insight_line(getattr(report, "insights", []))
-        reserve = 0.4 if (insight and mode != "executive") else 0.0
-        available_height = content_bottom - content_top - reserve
+        spec = chart_specs.get(name)
+        if spec and presentation_cfg.get("native_charts", True):
+            _add_native_chart(slide, spec, margin, content_top, content_width,
+                              content_bottom - content_top, font_family)
+        else:
+            # Оставляем место под строку insight в режимах keynote/balanced
+            insight = _insight_line(getattr(report, "insights", []))
+            reserve = 0.4 if (insight and mode != "executive") else 0.0
+            available_height = content_bottom - content_top - reserve
 
-        image_width, image_height = _scaled_image_size(
-            Path(chart_path), content_width, max(1.0, available_height)
-        )
-        left = margin + (content_width - image_width) / 2
-        slide.shapes.add_picture(
-            str(chart_path), Inches(left), Inches(content_top),
-            width=Inches(image_width), height=Inches(image_height)
-        )
-
-        if insight and mode != "executive":
-            _safe_add_textbox(
-                slide, margin, content_bottom - 0.35, content_width, 0.3,
-                _clip_text(insight, 140), PPTX_SMALL_PT,
-                color_key="secondary", font_family=font_family
+            image_width, image_height = _scaled_image_size(
+                Path(chart_path), content_width, max(1.0, available_height)
+            )
+            left = margin + (content_width - image_width) / 2
+            slide.shapes.add_picture(
+                str(chart_path), Inches(left), Inches(content_top),
+                width=Inches(image_width), height=Inches(image_height)
             )
 
+            if insight and mode != "executive":
+                _safe_add_textbox(
+                    slide, margin, content_bottom - 0.35, content_width, 0.3,
+                    _clip_text(insight, 140), PPTX_SMALL_PT,
+                    color_key="secondary", font_family=font_family
+                )
+
+        add_footer(slide)
+
+    # Нативные графики для specs без PNG: ключи chart_specs, которых нет в charts.
+    chart_names = {name for name, _ in charts}
+    for name, spec in chart_specs.items():
+        if slides_limit is not None and slides_added >= slides_limit:
+            break
+        if name in chart_names:
+            continue  # уже есть PNG-версия на этом же слайде
+        slide = presentation.slides.add_slide(blank_layout)
+        slides_added += 1
+        add_title(slide, spec.get("title", _chart_title(name)))
+        _add_native_chart(slide, spec, margin, content_top, content_width,
+                          content_bottom - content_top, font_family)
         add_footer(slide)
 
     presentation.save(str(path))

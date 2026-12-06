@@ -14,10 +14,12 @@ from ..utils import log
 def _stage_reports(p: _Pipeline) -> None:
     """Финальные отчёты: DOCX/PDF/XLSX/PPTX/RTF, HTML-версия и итоговый лог."""
     assert p.quality is not None
-    meta = dict(p.metrics_payload["meta"])
     presentation = p.config.presentation or {}
+    meta = dict(p.metrics_payload["meta"])
     meta["presentation_mode"] = presentation.get("mode", "balanced")
     meta["pptx_template"] = presentation.get("template")
+    meta["presentation"] = presentation
+    meta["branding"] = p.config.branding or {}
     report = ReportData(
         title=p.args.title,
         subtitle=f"Источник: {p.data_dir.name}",
@@ -28,6 +30,7 @@ def _stage_reports(p: _Pipeline) -> None:
         sections=p.sections,
         quality=quality_frame(p.quality),
         charts=p.charts,
+        chart_specs=p.chart_specs,
         meta=meta,
     )
     report.insights = p.metrics_payload.get("insights", []) or []

@@ -6,6 +6,8 @@ Waterfall (PVM / Bridge), Migration Matrix (тепловая карта), Vintag
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -22,7 +24,7 @@ def chart_waterfall(
     theme: str = "banking_light",
     currency: str = "млн ₽",
     chart_formats: list[str] | None = None,
-) -> plt.Figure:
+) -> Path | None:
     """Waterfall-график (каскадный диаграмма).
 
     Args:
@@ -84,8 +86,9 @@ def chart_waterfall(
     ax.axhline(0, color="#BFC9CA", linewidth=0.8)
 
     if out_path:
-        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
-    return fig
+        saved = save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
+        return saved[0] if saved else None
+    return None
 
 
 def chart_migration_matrix(
@@ -96,7 +99,7 @@ def chart_migration_matrix(
     out_path: str | None = None,
     theme: str = "banking_light",
     chart_formats: list[str] | None = None,
-) -> plt.Figure:
+) -> Path | None:
     """Тепловая карта матрицы миграции PAR-бакетов.
 
     matrix: DataFrame с индексом = бакет на начало периода,
@@ -125,8 +128,9 @@ def chart_migration_matrix(
     ax.set_title(title)
 
     if out_path:
-        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
-    return fig
+        saved = save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
+        return saved[0] if saved else None
+    return None
 
 
 def chart_vintage_curves(
@@ -137,7 +141,7 @@ def chart_vintage_curves(
     out_path: str | None = None,
     theme: str = "banking_light",
     chart_formats: list[str] | None = None,
-) -> plt.Figure:
+) -> Path | None:
     """Кривые дефолта по поколениям выдач (винтажам).
 
     vintages: {"2024-01": pd.Series(index=месяцы_на_балансе, values=накопительный_дефолт), ...}
@@ -156,5 +160,6 @@ def chart_vintage_curves(
     ax.set_ylim(bottom=0)
 
     if out_path:
-        save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
-    return fig
+        saved = save_presentation_chart(fig, out_path, title=title, source=source, theme=theme, formats=chart_formats)
+        return saved[0] if saved else None
+    return None

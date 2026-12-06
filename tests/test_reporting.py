@@ -347,3 +347,90 @@ def test_pptx_insight_line(tmp_path):
                 texts.append(shape.text_frame.text)
     assert any("PAR 30" in t for t in texts)
 
+
+def test_pptx_board_mode_max_slides(tmp_path):
+    """Режим board ограничивает число слайдов max_slides."""
+    from finanalyst.reporting import ReportData, write_pptx
+
+    frame = pd.DataFrame({"a": range(1, 50)})
+    report = ReportData(
+        title="Board отчёт",
+        sections=[("Раздел 1", frame, ""), ("Раздел 2", frame, ""), ("Раздел 3", frame, "")],
+        charts={"par": None},
+    )
+    path = write_pptx(report, tmp_path / "board.pptx", mode="board",
+                      chart_specs={"par": {"type": "column", "categories": ["x"], "series": {"s": [1.0]}}})
+    prs = pptx.Presentation(path)
+    # Титул + KPI + contenido, ограничено max_slides=12 (по дефолту)
+    assert len(prs.slides) <= 12
+
+
+def test_pptx_native_chart_from_spec(tmp_path):
+    """Нативный график PowerPoint строится из chart_specs, без PNG."""
+    from finanalyst.reporting import ReportData, write_pptx
+
+    chart_specs = {
+        "portfolio": {
+            "type": "bar",
+            "categories": ["Кредиты", "Депозиты", "Карты"],
+            "series": {"Остаток, млн руб.": [100.0, 200.0, 50.0]},
+            "title": "Портфель по типам продуктов",
+            "show_data_labels": True,
+        }
+    }
+    report = ReportData(
+        title="Нативный график",
+        chart_specs=chart_specs,
+    )
+    # Нет charts (путь к PNG), только spec — нативный график должен добавиться
+    path = write_pptx(report, tmp_path / "native.pptx", mode="balanced", chart_specs=chart_specs)
+    prs = pptx.Presentation(path)
+    chart_found = False
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_chart:
+                chart_found = True
+    assert chart_found, "ожидался нативный график PowerPoint"
+
+
+def test_pptx_branding_footer(tmp_path):
+    """Брендинг: текст футера из branding.footer_text."""
+    from finanalyst.reporting import ReportData, write_pptx
+
+    report = ReportData(
+        title="Брендированный отчёт",
+        meta={"branding": {"footer_text": "Конфиденциально | Внутреннее использование"}},
+    )
+    path = write_pptx(report, tmp_path / "branded.pptx", mode="balanced")
+    prs = pptx.Presentation(path)
+    footer_texts = []
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                footer_texts.append(shape.text_frame.text)
+    assert any("Конфиденциально" in t for t in footer_texts)
+
+
+def test_pptx_kpi_slide(tmp_path):
+    """KPI-слайд добавляется при include_kpi_slide=true (по умолчанию)."""
+    from finanalyst.reporting import ReportData, write_pptx
+
+    report = ReportData(
+        title="KPI отчёт",
+        headline=[
+            {"label": "PAR 30", "value": "5,04", "unit": "%", "sentiment": "negative"},
+            {"label": "LTV/CAC", "value": "3,2", "unit": "x", "sentiment": "positive"},
+        ],
+    )
+    path = write_pptx(report, tmp_path / "kpi.pptx", mode="balanced")
+    prs = pptx.Presentation(path)
+    kpi_texts = []
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                kpi_texts.append(shape.text_frame.text)
+    joined = "\n".join(kpi_texts)
+    assert "Ключевые показатели" in joined
+    assert "PAR 30" in joined
+    assert "LTV/CAC" in joined
+

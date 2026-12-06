@@ -7,6 +7,15 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.2.2 — 2026-12-06
+
+- PPTX: режим `board` с лимитом слайдов (`--max-slides`), карточки KPI (`--include-kpi-slide` / `--no-include-kpi-slide`), нативные графики PowerPoint (`chart_specs` вместо PNG для подходящих типов).
+- PPTX: брендинг — текст футера (`--branding-footer`), логотип (`--branding-logo`), первичный цвет (`--branding-primary-color`).
+- PPTX: безопасная вёрстка — футер не накладывается на контент, нативные графики используют safe area.
+- CLI: `--presentation-mode board`, `--chart-legend-position`, `--chart-data-labels`, `--chart-safe-margins`.
+- Конфиг: разделы `presentation.branding`, `visuals.legend_position/data_labels/safe_margins`, `branding.*` в YAML и Pydantic-модели.
+- Все 375 тестов проходят, ruff и mypy чистые.
+
 ## 3.2.1 — 2026-12-05
 
 - PPTX: блок `insights` — строка вывода под графиком в режимах `keynote`/`balanced` (`metrics.json → insights`, предпочтение high/medium); в `executive` не показывается.

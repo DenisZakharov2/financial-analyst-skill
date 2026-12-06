@@ -26,8 +26,35 @@ title: "Финансовый аналитический отчёт"
 
 # Презентация (PPTX)
 presentation:
-  mode: balanced          # executive | keynote | balanced
+  mode: balanced          # executive | keynote | balanced | board
   template: null          # путь к .pptx-шаблону или null
+  include_kpi_slide: true # карточки KPI на первом содержательном слайде (board/любой режим)
+  max_slides: 12          # максимум слайдов в режиме board
+  native_charts: true     # нативные графики PowerPoint там, где данные подходят
+  native_charts_max_categories: 8
+
+# Брендинг отчёта (PPTX и прочие форматы)
+branding:
+  logo_path: null          # путь к логотипу (только левый верхний угол, высота ≤ 0.45 дюйма)
+  logo_height_inches: 0.4
+  primary_color: null      # #1F2937 и т.д.; если не задан, используется первичный цвет из стиля
+  footer_text: "Financial Analyst Skill"
+  show_page_numbers: true
+
+# Визуализация графиков (тема, DPI, палитра, безопасная вёрстка)
+visuals:
+  theme: banking_light        # banking_light | banking_dark | minimal
+  dpi: 300                    # 72..600
+  font_family: "DejaVu Sans"
+  palette: banking            # banking | risk | sequential | diverging
+  language: ru                # ru | en
+  show_source: true           # подпись источника и даты
+  show_watermark: false       # водяной знак
+  chart_width_inches: 10
+  chart_height_inches: 6
+  legend_position: outside    # outside | inside | none
+  data_labels: auto           # auto | always | never
+  safe_margins: true          # резерв места под заголовок и футер
 
 # PostgreSQL (для source=postgres)
 postgres:

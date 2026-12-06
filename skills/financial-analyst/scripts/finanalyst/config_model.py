@@ -122,8 +122,41 @@ class ScenarioConfig(BaseModel):
 class PresentationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["executive", "keynote", "balanced"] = "balanced"
+    mode: Literal["executive", "keynote", "balanced", "board"] = "balanced"
     template: Optional[str] = None
+    include_kpi_slide: bool = True
+    max_slides: int = Field(default=12, ge=1, le=50)
+    native_charts: bool = True
+    native_charts_max_categories: int = Field(default=8, ge=1, le=12)
+
+
+class VisualsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    theme: Literal["banking_light", "banking_dark", "minimal"] = "banking_light"
+    dpi: int = Field(default=300, ge=72, le=600)
+    font_family: str = "DejaVu Sans"
+    palette: Literal["banking", "risk", "sequential", "diverging"] = "banking"
+    language: Literal["ru", "en"] = "ru"
+    show_source: bool = True
+    show_watermark: bool = False
+    chart_width_inches: float = Field(default=10, gt=0)
+    chart_height_inches: float = Field(default=6, gt=0)
+    legend_position: Literal["outside", "inside", "none"] = "outside"
+    data_labels: Literal["auto", "always", "never"] = "auto"
+    safe_margins: bool = True
+
+
+class BrandingConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    logo_path: Optional[str] = None
+    logo_height_inches: float = Field(default=0.4, ge=0.1, le=0.45)
+    primary_color: Optional[str] = Field(
+        default=None, pattern=r"^#[0-9A-Fa-f]{6}$"
+    )
+    footer_text: str = "Financial Analyst Skill"
+    show_page_numbers: bool = True
 
 
 class PipelineConfigModel(BaseModel):
@@ -170,7 +203,9 @@ class PipelineConfigModel(BaseModel):
 
     # Метаданные
     title: str = "Финансовый аналитический отчёт"
-    presentation: PresentationConfig = Field(default_factory=PresentationConfig)
+    presentation: PresentationConfig = Field(default_factory=lambda: PresentationConfig())
+    visuals: VisualsConfig = Field(default_factory=lambda: VisualsConfig())
+    branding: BrandingConfig = Field(default_factory=lambda: BrandingConfig())
 
     @model_validator(mode="after")
     def _check_source_consistency(self) -> "PipelineConfigModel":

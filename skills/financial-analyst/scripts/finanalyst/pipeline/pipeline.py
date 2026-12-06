@@ -33,6 +33,7 @@ class _Pipeline:
     warnings: list[str] = field(default_factory=list)
     headline: list[dict] = field(default_factory=list)
     charts: dict[str, Path] = field(default_factory=dict)
+    chart_specs: dict[str, dict] = field(default_factory=dict)
     metrics_payload: dict = field(default_factory=dict)
     quality: QualityReport | None = None
     ab_result: dict | None = None
