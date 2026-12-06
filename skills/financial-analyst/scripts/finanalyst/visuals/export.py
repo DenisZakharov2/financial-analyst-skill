@@ -97,18 +97,21 @@ def save_presentation_chart(
     if safe_margins and fig.axes:
         for ax in fig.axes:
             pos = ax.get_position()
-            ax.set_position([pos.x0, pos.y0 + 0.06, pos.width, pos.height - 0.10])
+            ax.set_position((float(pos.x0), float(pos.y0) + 0.06, float(pos.width), float(pos.height) - 0.10))  # type: ignore[arg-type]
 
     # Подписи данных: включаем только когда точек немного.
     if data_labels == "always" or (data_labels == "auto" and fig.axes
                                    and len(fig.axes[0].lines or []) <= 12):
         for ax in fig.axes:
             for line in ax.get_lines():
-                x, y = line.get_xdata(), line.get_ydata()
-                for xv, yv in zip(x, y):
-                    ax.annotate(
-                        f"{yv:.2f}".replace(".", ","),
-                        (xv, yv), textcoords="offset points",
+                xdata = line.get_xdata()
+                ydata = line.get_ydata()
+                for xv, yv in zip(list(xdata), list(ydata)):  # type: ignore[arg-type]
+                    xvf = float(xv) if not isinstance(xv, bytes) else 0.0  # type: ignore[arg-type]
+                    yvf = float(yv) if not isinstance(yv, bytes) else 0.0  # type: ignore[arg-type]
+                    ax.annotate(  # type: ignore[arg-type]
+                        f"{yvf:.2f}".replace(".", ","),
+                        (xvf, yvf), textcoords="offset points",
                         xytext=(0, 4), ha="center", fontsize=8,
                     )
     elif data_labels == "never":
