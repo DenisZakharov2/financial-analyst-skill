@@ -7,6 +7,16 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.3.0 — 2026-12-06
+
+- PPTX: режим `board` по §4 отчёта аудитора (титул → KPI → инсайты → водопад/миграция → PAR → 1–2 графика → приложение, ≤12 слайдов), нативные графики PowerPoint (`bar`/`column`/`line`/`stacked_column`) вместо PNG, карточки KPI.
+- PPTX: источник данных под каждым слайдом с графиком; футер с текстом брендинга.
+- DOCX/PDF/RTF: брендинговый текст футера (`branding.footer_text`).
+- `visuals/export.py`: `save_presentation_chart` принимает `legend_position`, `data_labels`, `safe_margins`, `footer_text`.
+- CLI: `--presentation-mode board`, `--include-kpi-slide/--no-include-kpi-slide`, `--max-slides`, `--chart-legend-position`, `--chart-data-labels`, `--chart-safe-margins`, `--branding-logo/footer/primary-color`.
+- Конфиг: разделы `presentation.branding`, `visuals.*`, `branding.*` в YAML и Pydantic-моделях.
+- Все 522 теста проходят, ruff и mypy чистые.
+
 ## 3.2.2 — 2026-12-06
 
 - PPTX: режим `board` с лимитом слайдов (`--max-slides`), карточки KPI (`--include-kpi-slide` / `--no-include-kpi-slide`), нативные графики PowerPoint (`chart_specs` вместо PNG для подходящих типов).

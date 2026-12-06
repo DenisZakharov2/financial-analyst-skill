@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import matplotlib.pyplot as plt
 
@@ -38,12 +39,14 @@ def apply_theme(fig: plt.Figure, theme: str = "banking_light") -> None:
         )
 
 
-def add_footer(fig: plt.Figure, source: str, theme: str = "banking_light") -> None:
+def add_footer(fig: plt.Figure, source: str, theme: str = "banking_light",
+               footer_text: str | None = None) -> None:
     """Добавить подпись источника и даты в левый нижний угол фигуры."""
     color = "#7F8C8D" if "dark" not in theme else "#AEB6BF"
+    branding = footer_text or "Financial Analyst Skill"
     footer = (
         f"Источник: {source}  •  Сгенерировано {date.today().strftime('%d.%m.%Y')}  "
-        f"•  Financial Analyst Skill"
+        f"•  {branding}"
     )
     fig.text(0.01, 0.01, footer, fontsize=8, color=color, ha="left", va="bottom")
 
@@ -58,6 +61,10 @@ def save_presentation_chart(
     theme: str = "banking_light",
     dpi: int = 300,
     formats: list[str] | None = None,
+    legend_position: Literal["outside", "inside", "none"] = "outside",
+    data_labels: Literal["auto", "always", "never"] = "auto",
+    safe_margins: bool = True,
+    footer_text: str | None = None,
 ) -> list[Path]:
     """Сохранить график в презентационном качестве.
 
@@ -83,7 +90,29 @@ def save_presentation_chart(
             ha="left",
         )
 
-    add_footer(fig, source, theme)
+    add_footer(fig, source, theme, footer_text=footer_text)
+
+    # Безопасные поля: резервируем место под заголовок и футер, чтобы график
+    # не залезал на зону вёрстки слайда.
+    if safe_margins and fig.axes:
+        for ax in fig.axes:
+            pos = ax.get_position()
+            ax.set_position([pos.x0, pos.y0 + 0.06, pos.width, pos.height - 0.10])
+
+    # Подписи данных: включаем только когда точек немного.
+    if data_labels == "always" or (data_labels == "auto" and fig.axes
+                                   and len(fig.axes[0].lines or []) <= 12):
+        for ax in fig.axes:
+            for line in ax.get_lines():
+                x, y = line.get_xdata(), line.get_ydata()
+                for xv, yv in zip(x, y):
+                    ax.annotate(
+                        f"{yv:.2f}".replace(".", ","),
+                        (xv, yv), textcoords="offset points",
+                        xytext=(0, 4), ha="center", fontsize=8,
+                    )
+    elif data_labels == "never":
+        pass
 
     saved: list[Path] = []
     path = Path(path)

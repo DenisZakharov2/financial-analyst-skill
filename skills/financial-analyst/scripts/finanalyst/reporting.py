@@ -405,7 +405,11 @@ def write_docx(report: ReportData, path: Path) -> Path:
     # Номер страницы в колонтитуле
     footer = document.sections[0].footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = footer.add_run()
+    branding = report.meta.get("branding") or {}
+    footer_text = branding.get("footer_text", "Financial Analyst Skill")
+    run = footer.add_run(f"{footer_text}  |  ")
+    run.font.size = Pt(DOCX_SIZES["cell"])
+    run.font.color.rgb = RGBColor(*DOCX_COLORS["muted"])
     field_begin = OxmlElement("w:fldChar")
     field_begin.set(qn("w:fldCharType"), "begin")
     instruction = OxmlElement("w:instrText")
@@ -467,7 +471,9 @@ def write_pdf(report: ReportData, path: Path) -> Path:
     def page_number(canvas, doc):
         canvas.setFont("DejaVu", 8)
         canvas.setFillColor(colors.HexColor("#6b7280"))
-        canvas.drawRightString(A4[0] - 40, 25, f"{doc.page}")
+        branding = report.meta.get("branding") or {}
+        footer_text = branding.get("footer_text", "Financial Analyst Skill")
+        canvas.drawRightString(A4[0] - 40, 25, f"{footer_text}  |  {doc.page}")
 
     document = SimpleDocTemplate(str(path), pagesize=A4,
                                  leftMargin=40, rightMargin=40, topMargin=40, bottomMargin=40)
@@ -1007,6 +1013,55 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
     charts = [(name, chart_path) for name, chart_path in report.charts.items()
               if chart_path and Path(chart_path).exists()]
 
+    # §4 Поток board: Titel → KPI → инсайты → водопад/миграция → PAR → 1–2 графика → приложение.
+    if mode == "board":
+        def section_order(item: tuple[str, object]) -> int:
+            name = item[0].lower()
+            if any(k in name for k in ("инсайт", "insight", "вывод")):
+                return 0
+            if any(k in name for k in ("миграц", "водопад", "pvm", "bridge")):
+                return 1
+            if any(k in name for k in ("пар", "portfolio", "par")):
+                return 2
+            return 3  # приложение
+
+        def chart_order(item: tuple[str, object]) -> int:
+            name = item[0].lower()
+            if any(k in name for k in ("миграц", "водопад", "pvm", "bridge")):
+                return 0
+            if any(k in name for k in ("пар", "portfolio", "par")):
+                return 1
+            return 2  # остальные графики
+
+        content_sections.sort(key=section_order)
+        charts.sort(key=chart_order)
+
+        # Слайд с инсайтами для board-режима
+        slides_added = 1  # титльный слайд уже добавлен
+        if include_kpi and report.headline:
+            slides_added += 1  # KPI-слайд
+        insights = getattr(report, "insights", []) or []
+        if mode == "board" and insights:
+            slide = presentation.slides.add_slide(blank_layout)
+            slides_added += 1  # слайд инсайтов
+            add_title(slide, "Инсайты и выводы")
+            insight_texts = []
+            for ins in insights[:4]:
+                driver = str(ins.get("driver", "") or "").strip()
+                value = str(ins.get("value", "") or "").strip()
+                sev = str(ins.get("severity", "") or "").strip()
+                if driver and value:
+                    insight_texts.append(f"• {driver}: {value} ({sev})")
+                elif driver:
+                    insight_texts.append(f"• {driver} ({sev})")
+            if insight_texts:
+                _safe_add_textbox(
+                    slide, margin, content_top, content_width,
+                    content_bottom - content_top, "\n".join(insight_texts),
+                    PPTX_BODY_PT, font_family=font_family
+                )
+            add_footer(slide)
+
     # Содержание: не больше строк, чем помещается по высоте.
     if len(content_sections) + len(charts) > 4:
         names = [name for name, _ in content_sections]
@@ -1029,7 +1084,11 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
 
     slides_added = 1  # титльный слайд уже добавлен
     if include_kpi and report.headline:
-        slides_added += 1
+        slides_added += 1  # KPI-слайд
+    if mode == "board":
+        insights = getattr(report, "insights", []) or []
+        if insights:
+            slides_added += 1  # слайд инсайтов
     if len(content_sections) + len(charts) > 4:
         slides_added += 1  # слайд содержания
 
@@ -1115,6 +1174,15 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
 
         add_footer(slide)
 
+        # Источник данных под графиком
+        source = spec.get("source") if spec else ""
+        if source:
+            _safe_add_textbox(
+                slide, margin, content_bottom - 0.3, content_width, 0.25,
+                f"Источник: {source}", PPTX_SMALL_PT,
+                color_key="muted", font_family=font_family
+            )
+
     # Нативные графики для specs без PNG: ключи chart_specs, которых нет в charts.
     chart_names = {name for name, _ in charts}
     for name, spec in chart_specs.items():
@@ -1128,6 +1196,15 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
         _add_native_chart(slide, spec, margin, content_top, content_width,
                           content_bottom - content_top, font_family)
         add_footer(slide)
+
+        # Источник данных под нативным графиком
+        source = spec.get("source") if spec else ""
+        if source:
+            _safe_add_textbox(
+                slide, margin, content_bottom - 0.3, content_width, 0.25,
+                f"Источник: {source}", PPTX_SMALL_PT,
+                color_key="muted", font_family=font_family
+            )
 
     presentation.save(str(path))
     return path
@@ -1214,6 +1291,10 @@ def write_rtf(report: ReportData, path: Path) -> Path:
     if report.quality is not None and not report.quality.empty:
         para("Контроль качества данных", bold=True, size=26)
         lines.append(f"\\f1\\fs16 {_rtf_escape(table_text(report.quality))}\\f0\\par")
+
+    branding = report.meta.get("branding") or {}
+    footer_text = branding.get("footer_text", "Financial Analyst Skill")
+    para(f"{footer_text}  |  стр. {{PAGE}}", size=16, font=0)
 
     lines.append("}")
     Path(path).write_text("\n".join(lines), encoding="ascii", errors="replace")
