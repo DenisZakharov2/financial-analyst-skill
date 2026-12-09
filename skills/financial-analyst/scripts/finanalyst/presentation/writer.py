@@ -24,6 +24,14 @@ def write_pptx(report, path: Path, template_path=None, mode=None,
     presentation_cfg = report.meta.get("presentation") or {}
     branding = report.meta.get("branding") or {}
     chart_specs = chart_specs or report.chart_specs or {}
+    # Шаблон может прийти либо аргументом (прямой вызов write_pptx),
+    # либо через meta (write_reports -> WRITERS вызывает только с report/path).
+    # Раньше reporting.write_pptx читал meta["pptx_template"] — сохраняем это.
+    if template_path is None:
+        template_path = (
+            report.meta.get("pptx_template")
+            or presentation_cfg.get("template")
+        )
 
     ctx = DeckBuildContext(
         report=report,

@@ -446,6 +446,7 @@ def build_deck_plan(
     branding: dict[str, Any],
 ) -> None:
     """Собрать колоду по плану повествования на существующей презентации."""
+    from pptx.util import Inches
 
     from .presentation.quality import (
         PPTX_BODY_PT,
@@ -456,9 +457,8 @@ def build_deck_plan(
         _safe_add_textbox,
     )
 
-    slide_width = 13.333
-    slide_height = 7.5
-    slide_height = 7.5
+    slide_width = (presentation.slide_width or Inches(13.333)) / 914400
+    slide_height = (presentation.slide_height or Inches(7.5)) / 914400
     margin = PPTX_SAFE_MARGIN
     content_width = slide_width - 2 * margin
     title_top = margin

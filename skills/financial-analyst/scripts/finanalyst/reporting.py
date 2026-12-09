@@ -711,10 +711,22 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
         branding = report.meta.get("branding") or {}
         chart_specs = chart_specs or report.chart_specs or {}
 
-        prs = Presentation()
-        prs.slide_width = Inches(13.333)
-        prs.slide_height = Inches(7.5)
-        font_family = "Calibri"
+        template = (
+            template_path
+            or report.meta.get("pptx_template")
+            or presentation_cfg.get("template")
+        )
+        if template:
+            template = Path(template)
+            if not template.exists():
+                raise ValueError(f"Шаблон PPTX не найден: {template}")
+            prs = Presentation(str(template))
+            font_family = None  # шрифт и фон берутся из темы шаблона
+        else:
+            prs = Presentation()
+            prs.slide_width = Inches(13.333)
+            prs.slide_height = Inches(7.5)
+            font_family = "Calibri"
 
         blank_layout = next(
             (layout for layout in prs.slide_layouts
