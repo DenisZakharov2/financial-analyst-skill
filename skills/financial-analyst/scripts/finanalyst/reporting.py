@@ -686,8 +686,49 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
                chart_specs: dict[str, dict] | None = None) -> Path:
     """PPTX-отчёт через пакет presentation (обратная совместимость API).
 
-    Делегирует в presentation.writer.write_pptx. Сигнатураunchanged.
+    Если в ``report.meta`` есть ``deck_plan``, собирает колоду по плану
+    (улучшение из версии 3.4.0). Иначе делегирует в presentation.writer.
     """
+    deck_plan_path = report.meta.get("deck_plan") if report.meta else None
+    if deck_plan_path:
+        from pptx import Presentation
+        from pptx.util import Inches
+
+        from .deck import DeckPlan, build_deck_plan, split_issues, validate_deck_plan
+
+        plan = DeckPlan.load(deck_plan_path)
+        errors, warnings = split_issues(validate_deck_plan(plan, mode))
+        if warnings:
+            report.meta.setdefault("deck_plan_warnings", []).extend(warnings)
+        if errors:
+            raise ValueError(
+                "План презентации не прошёл проверку:\n- "
+                + "\n- ".join(errors)
+            )
+
+        mode = mode or report.meta.get("presentation_mode") or "balanced"
+        presentation_cfg = report.meta.get("presentation") or {}
+        branding = report.meta.get("branding") or {}
+        chart_specs = chart_specs or report.chart_specs or {}
+
+        prs = Presentation()
+        prs.slide_width = Inches(13.333)
+        prs.slide_height = Inches(7.5)
+        font_family = "Calibri"
+
+        blank_layout = next(
+            (layout for layout in prs.slide_layouts
+             if layout.name.strip().lower() in {"blank", "пустой"}),
+            prs.slide_layouts[-1],
+        )
+
+        build_deck_plan(
+            prs, blank_layout, report, plan, mode, chart_specs,
+            font_family, presentation_cfg, branding,
+        )
+        prs.save(str(path))
+        return path
+
     from .presentation.writer import write_pptx as _write_pptx
     return _write_pptx(report, path, template_path, mode, chart_specs)
 

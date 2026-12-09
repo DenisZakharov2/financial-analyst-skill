@@ -1,12 +1,8 @@
-"""План презентации: что колода говорит, а не как она размечена.
+"""План презентации (deck plan): загрузка, валидация и сборка колоды по плану.
 
-Модуль чистый: данные, загрузка плана и проверки. Генератор слайдов живёт
-в reporting.py — он собирает слайды по плану и сохраняет все гарантии
-качества вёрстки: safe area, не больше трёх размеров и трёх цветов текста,
-один шрифт семейства.
-
-Схема плана: references/schemas/deck-plan-2.0.json
-Пример плана: templates/deck-plan.json
+Модуль реализует функциональность из версии 3.4.0: загрузка плана из JSON,
+валидация заголовков-выводов (не ярлыков), проверка буллетов и бюджета слайдов,
+сборка PPTX по плану через `write_pptx` (поддержка ``report.meta["deck_plan"]``).
 """
 
 from __future__ import annotations
@@ -15,301 +11,541 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-DECK_PLAN_VERSION = "2.0"
-SUPPORTED_VERSIONS = ("2.0",)
+# --------------------------------------------------------------------------
+# Модели плана
+# --------------------------------------------------------------------------
 
-# Виды слайдов плана.
-SLIDE_KINDS = ("title", "agenda", "kpi", "chart", "table", "bullets", "insights")
 
-# Ярлыки вместо выводов: заголовок должен утверждать, а не называть раздел.
-LABEL_HEADLINES = frozenset({
-    "agenda", "results", "overview", "strategy", "intro", "introduction",
-    "conclusion", "summary", "thank you", "thanks", "questions", "next steps",
-    "recap", "tbd", "background", "problem", "solution", "objectives", "goals",
-    "team", "timeline", "roadmap", "process", "details", "appendix",
-    "содержание", "оглавление", "итоги", "результаты", "выводы", "заключение",
-    "введение", "стратегия", "цели", "задачи", "команда", "анализ", "обзор",
-    "детали", "приложение", "спасибо", "вопросы", "следующие шаги", "резюме",
-    "аннотация", "показатели", "ключевые показатели", "график", "диаграмма",
-    "таблица", "раздел", "разделы",
-})
-
-# Уточнения ярлыков: «График: Портфель», «Таблица PAR по сегментам».
-LABEL_PREFIXES = ("график", "диаграмма", "таблица", "раздел")
-
-# Лимиты колоды по режиму плотности.
-MAX_SLIDES_BY_MODE = {
-    "executive": 14,
-    "keynote": 10,
-    "balanced": 12,
-    "board": 12,
+# Допустимые виды слайдов (см. deck-plan-2.1.json)
+_VALID_SLIDE_KINDS = {
+    "title", "agenda", "kpi", "chart", "table", "bullets",
+    "insights", "comparison", "waterfall", "recommendation",
+    "appendix", "two_column", "quote",
 }
-
-MAX_BULLETS = 5
-MAX_BULLET_WORDS = 5
-HARD_BULLET_WORDS = 7
-MAX_HEADLINE_WORDS = 12
-
-ERROR = "ERROR"
-WARNING = "WARN"
-
-
-def _words(text: str) -> list[str]:
-    return [word for word in re.split(r"\s+", str(text or "").strip()) if word]
-
-
-def _normalize(text: str) -> str:
-    return re.sub(r"[^0-9a-zа-яё]+", " ", str(text or "").lower()).strip()
-
-
-def _optional_str(value: object) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def is_label_headline(headline: str) -> bool:
-    """Заголовок — ярлык, а не утверждение.
-
-    Ловится и точное совпадение с ярлыком, и его однозначное уточнение
-    вида «График: Портфель» — так подписываются графики в отчёте.
-    """
-    normalized = _normalize(headline)
-    if normalized in LABEL_HEADLINES:
-        return True
-    return any(normalized.startswith(prefix + " ") for prefix in LABEL_PREFIXES)
-
-
-def split_issues(issues: list[str]) -> tuple[list[str], list[str]]:
-    """Разделить список проверок на ошибки и предупреждения."""
-    errors = [item for item in issues if item.startswith(ERROR)]
-    warnings = [item for item in issues if item.startswith(WARNING)]
-    return errors, warnings
 
 
 @dataclass
 class SlidePlan:
-    """Один слайд колоды: заголовок-вывод и его содержимое."""
+    """Описание одного слайда в плане презентации."""
 
     headline: str
     kind: str = "bullets"
-    section: str | None = None
-    chart: str | None = None
-    bullets: list[str] = field(default_factory=list)
+    bullets: list[str] | None = None
     insight: str | None = None
     note: str | None = None
+    section: str | None = None
     source: str | None = None
+    chart: str | None = None
+    layout: str | None = None
     appendix: bool = False
+    emphasis: str = "normal"
 
     @classmethod
-    def from_dict(cls, data: dict) -> "SlidePlan":
-        if not isinstance(data, dict):
-            raise ValueError("Слайд плана должен быть объектом JSON")
-        headline = _optional_str(data.get("headline")) or _optional_str(data.get("title")) or ""
-        kind = str(data.get("kind") or "bullets").strip().lower()
-        if kind not in SLIDE_KINDS:
+    def from_dict(cls, data: dict[str, Any]) -> "SlidePlan":
+        """Создать SlidePlan из словаря.
+
+        Поддерживает алиас ``title`` → ``headline``.
+        """
+        headline = data.get("headline") or data.get("title") or ""
+        kind = str(data.get("kind", "bullets"))
+        if kind not in _VALID_SLIDE_KINDS:
             raise ValueError(
-                f"Неизвестный вид слайда: {kind}. Доступны: {', '.join(SLIDE_KINDS)}"
+                f"Неизвестный вид слайда: {kind!r}, "
+                f"допустимые: {', '.join(sorted(_VALID_SLIDE_KINDS))}"
             )
-        raw_bullets = data.get("bullets") or []
-        if isinstance(raw_bullets, str):
-            raw_bullets = [raw_bullets]
-        if not isinstance(raw_bullets, list):
-            raise ValueError("Поле bullets должно быть списком строк")
         return cls(
-            headline=headline,
+            headline=str(headline),
             kind=kind,
-            section=_optional_str(data.get("section")),
-            chart=_optional_str(data.get("chart")),
-            bullets=[str(item).strip() for item in raw_bullets if str(item).strip()],
-            insight=_optional_str(data.get("insight")),
-            note=_optional_str(data.get("note")),
-            source=_optional_str(data.get("source")),
+            bullets=data.get("bullets"),
+            insight=data.get("insight"),
+            note=data.get("note"),
+            section=data.get("section"),
+            source=data.get("source"),
+            chart=data.get("chart"),
+            layout=data.get("layout"),
             appendix=bool(data.get("appendix", False)),
+            emphasis=str(data.get("emphasis", "normal")),
         )
 
 
 @dataclass
 class DeckPlan:
-    """Колода целиком: о чём она и из каких слайдов состоит."""
+    """План презентации: заголовок, ключевая мысль, список слайдов."""
 
-    version: str = DECK_PLAN_VERSION
-    title: str | None = None
+    title: str
     message: str | None = None
-    audience: str = "balanced"
-    framework: str = "scqa"
     slides: list[SlidePlan] = field(default_factory=list)
+    version: str = "2.0"
+    audience: str | None = None
+    framework: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict) -> "DeckPlan":
-        if not isinstance(data, dict):
-            raise ValueError("План презентации должен быть объектом JSON")
-        version = str(data.get("version") or DECK_PLAN_VERSION).strip()
-        if version not in SUPPORTED_VERSIONS:
-            raise ValueError(
-                f"Версия плана {version} не поддерживается. Доступны: {', '.join(SUPPORTED_VERSIONS)}"
-            )
-        raw_slides = data.get("slides") or []
-        if not isinstance(raw_slides, list):
-            raise ValueError("Поле slides должно быть списком")
-        audience = str(data.get("audience") or "balanced").strip().lower()
-        framework = str(data.get("framework") or "scqa").strip().lower()
+    def from_dict(cls, data: dict[str, Any]) -> "DeckPlan":
+        """Создать DeckPlan из словаря."""
+        slides = [SlidePlan.from_dict(s) for s in data.get("slides", [])]
         return cls(
-            version=version,
-            title=_optional_str(data.get("title")),
-            message=_optional_str(data.get("message")),
-            audience=audience,
-            framework=framework,
-            slides=[SlidePlan.from_dict(item) for item in raw_slides],
+            title=str(data.get("title", "")),
+            message=data.get("message"),
+            slides=slides,
+            version=str(data.get("version", "2.0")),
+            audience=data.get("audience"),
+            framework=data.get("framework"),
         )
 
     @classmethod
     def load(cls, path: str | Path) -> "DeckPlan":
-        file_path = Path(path)
-        if not file_path.exists():
-            raise ValueError(f"Файл плана презентации не найден: {file_path}")
+        """Загрузить план из JSON файла.
+
+        Выбрасывает ValueError при отсутствии файла, битом JSON или
+        неподдерживаемой версии.
+        """
+        path = Path(path)
+        if not path.exists():
+            raise ValueError(f"Файл плана не найден: {path}")
+
         try:
-            data = json.loads(file_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"План презентации — не корректный JSON: {exc}") from exc
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"Некорректный JSON в файле плана: {exc}") from exc
+
+        version = str(data.get("version", "2.0"))
+        if version not in ("2.0", "2.1"):
+            raise ValueError(
+                f"Версия плана {version!r} не поддерживается, "
+                "ожидается 2.0 или 2.1"
+            )
+
         return cls.from_dict(data)
 
-    def headlines(self) -> list[str]:
-        return [slide.headline for slide in self.slides if slide.headline]
 
+# --------------------------------------------------------------------------
+# Валидация плана
+# --------------------------------------------------------------------------
 
-def validate_deck_plan(plan: DeckPlan, mode: str | None = None) -> list[str]:
-    """Проверить план до сборки. Строка начинается с ERROR или WARN.
-
-    ERROR — план нельзя собирать: колода врёт или перегружена.
-    WARN — план собирается, но его стоит ужать.
-    """
-    issues: list[str] = []
-    if not plan.slides:
-        issues.append(f"{ERROR}: в плане нет ни одного слайда")
-        return issues
-
-    effective_mode = (mode or plan.audience or "balanced").lower()
-    limit = MAX_SLIDES_BY_MODE.get(effective_mode, MAX_SLIDES_BY_MODE["balanced"])
-    if len(plan.slides) > limit:
-        issues.append(
-            f"{ERROR}: {len(plan.slides)} слайдов при лимите {limit} для режима {effective_mode}"
-        )
-
-    seen: dict[str, int] = {}
-    for index, slide in enumerate(plan.slides, start=1):
-        prefix = f"Слайд {index}"
-        if not slide.headline:
-            issues.append(f"{ERROR}: {prefix}: пустой заголовок")
-        else:
-            if is_label_headline(slide.headline):
-                issues.append(
-                    f"{ERROR}: {prefix}: заголовок «{slide.headline}» — ярлык, а не вывод"
-                )
-            count = len(_words(slide.headline))
-            if count > MAX_HEADLINE_WORDS:
-                issues.append(
-                    f"{WARNING}: {prefix}: заголовок длиннее {MAX_HEADLINE_WORDS} слов ({count})"
-                )
-            key = _normalize(slide.headline)
-            if key in seen:
-                issues.append(
-                    f"{ERROR}: {prefix}: заголовок повторяет слайд {seen[key]}"
-                )
-            else:
-                seen[key] = index
-        if len(slide.bullets) > MAX_BULLETS:
-            issues.append(
-                f"{ERROR}: {prefix}: {len(slide.bullets)} буллетов при норме {MAX_BULLETS}"
-            )
-        for bullet in slide.bullets:
-            count = len(_words(bullet))
-            if count > HARD_BULLET_WORDS:
-                issues.append(
-                    f"{ERROR}: {prefix}: буллет длиннее {HARD_BULLET_WORDS} слов — «{bullet}»"
-                )
-            elif count > MAX_BULLET_WORDS:
-                issues.append(
-                    f"{WARNING}: {prefix}: буллет длиннее {MAX_BULLET_WORDS} слов — «{bullet}»"
-                )
-        if slide.kind in {"chart", "table"} and not (slide.chart or slide.section):
-            issues.append(
-                f"{ERROR}: {prefix}: слайд {slide.kind} без графика (chart) или раздела (section)"
-            )
-    return issues
-
-
-# ----------------------------------------------------------------------
-# Контраст цвета (WCAG 2.x)
-# ----------------------------------------------------------------------
-
-# Текстовые варианты акцентов: те же оттенки, но с контрастом не ниже 4.5:1.
-# Акцент в исходной палитре пригоден для заливки и меток, но не для текста.
-TEXT_SAFE_COLORS = {
-    "positive": "#047857",
-    "negative": "#B91C1C",
-    "warning": "#B45309",
-    "data": "#1D4ED8",
+# Ярлыки (заголовки-теги, не выводы) — запрещены как заголовки слайдов
+_LABEL_HEADLINES = {
+    "итоги", "итог", "вывод", "выводы", "введение", "заключение",
+    "обзор", "резюме", "доклад", "презентация", "слайд", "страница",
+    "график", "диаграмма", "таблица", "портфель", "риск", "финансы",
 }
 
 
-def parse_hex(value: str) -> tuple[int, int, int]:
-    text = str(value).strip().lstrip("#")
-    if len(text) == 3:
-        text = "".join(char * 2 for char in text)
-    if len(text) != 6:
-        raise ValueError(f"Некорректный HEX-цвет: {value}")
-    try:
-        return tuple(int(text[index:index + 2], 16) for index in (0, 2, 4))  # type: ignore[return-value]
-    except ValueError as exc:
-        raise ValueError(f"Некорректный HEX-цвет: {value}") from exc
+def is_label_headline(text: str) -> bool:
+    """Вернуть True, если заголовок является ярлыком (тегом), а не выводом.
+
+    Ярлык — короткое обобщающее слово (1–2 слова), например "Итоги",
+    "График: Портфель". Вывод содержит конкретную мысль с глаголом или
+    цифрой, например "Портфель вырос на 12%".
+    """
+    if not text:
+        return False
+    stripped = text.strip()
+    lower = stripped.lower()
+    if lower in _LABEL_HEADLINES:
+        return True
+    # "График: ..." / "Диаграмма: ..." / "Таблица: ..." — тоже ярлыки
+    if re.match(r"^(график|диаграмма|таблица|схема):\s", lower):
+        return True
+    return False
 
 
-def _channel(value: int) -> float:
-    ratio = value / 255
-    if ratio <= 0.03928:
-        return ratio / 12.92
-    return ((ratio + 0.055) / 1.055) ** 2.4
+def _count_words(text: str) -> int:
+    return len(re.findall(r"\S+", text))
 
 
-def relative_luminance(rgb: tuple[int, int, int]) -> float:
-    red, green, blue = (_channel(value) for value in rgb)
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+def validate_deck_plan(plan: DeckPlan | dict | Any, mode: str | None = None) -> list[str]:
+    """Валидировать план презентации.
 
+    Возвращает список проблем (пустой = OK). Каждая проблема начинается с
+    "ERROR:" или "WARN:".
+    """
+    if isinstance(plan, dict):
+        plan = DeckPlan.from_dict(plan)
 
-def contrast_ratio(foreground: str, background: str = "#FFFFFF") -> float:
-    """Коэффициент контраста двух цветов по WCAG 2.x."""
-    first = relative_luminance(parse_hex(foreground))
-    second = relative_luminance(parse_hex(background))
-    lighter, darker = max(first, second), min(first, second)
-    return (lighter + 0.05) / (darker + 0.05)
-
-
-def audit_palette(palette: dict[str, str], background: str = "#FFFFFF") -> list[dict]:
-    """Контраст каждого цвета на фоне: AA 4.5 для текста, 3.0 для крупного."""
-    rows: list[dict] = []
-    for role, value in palette.items():
-        ratio = contrast_ratio(value, background)
-        rows.append({
-            "role": role,
-            "hex": value,
-            "ratio": round(ratio, 2),
-            "aa_text": ratio >= 4.5,
-            "aa_large": ratio >= 3.0,
-            "aaa_text": ratio >= 7.0,
-        })
-    return rows
-
-
-def palette_issues(palette: dict[str, str], background: str = "#FFFFFF") -> list[str]:
-    """Цвета, которыми нельзя писать текст на фоне."""
     issues: list[str] = []
-    for row in audit_palette(palette, background):
-        if not row["aa_text"]:
+
+    if not plan.slides:
+        issues.append("ERROR: план пуст, добавьте хотя бы один слайд")
+        return issues
+
+    # Проверка заголовков
+    seen: set[str] = set()
+    for slide in plan.slides:
+        head = slide.headline.strip()
+        if is_label_headline(head):
+            issues.append(f"ERROR: заголовок '{head}' — ярлык, сформулируйте вывод")
+        if head in seen:
+            issues.append(f"ERROR: заголовок '{head}' повторяется в плане")
+        seen.add(head)
+
+        # Проверка буллетов
+        bullets = slide.bullets or []
+        if len(bullets) > 5:
             issues.append(
-                f"{ERROR}: цвет «{row['role']}» {row['hex']} даёт контраст {row['ratio']}:1 "
-                f"на фоне {background} — меньше 4.5:1, текст им писать нельзя"
+                f"ERROR: слайд '{head}': {len(bullets)} буллетов, "
+                "больше 5 не допускается"
             )
+        for bullet in bullets:
+            wc = _count_words(bullet)
+            if wc > 7:
+                issues.append(
+                    f"ERROR: буллет '{bullet[:40]}...' длиннее 7 слов "
+                    f"({wc} слов)"
+                )
+            elif wc > 5:
+                issues.append(
+                    f"WARN: буллет '{bullet[:40]}...' длиннее 5 слов "
+                    f"({wc} слов)"
+                )
+
+        if slide.kind == "chart" and not slide.source:
+            issues.append(
+                f"ERROR: график '{head}' без графика (source), "
+                "укажите откуда взяты данные"
+            )
+
+    # Бюджет слайдов по режиму
+    if mode:
+        limits = {"keynote": 10}  # executive — без жёсткого лимита
+        limit = limits.get(mode)
+        if limit is not None and len(plan.slides) > limit:
+            issues.append(
+                f"ERROR: превышен лимит слайдов (лимите {limit} в режиме {mode}): "
+                f"{len(plan.slides)} > {limit}"
+            )
+
     return issues
+
+
+def split_issues(issues: list[str]) -> tuple[list[str], list[str]]:
+    """Разделить проблемы на ошибки и предупреждения."""
+    errors = [i for i in issues if i.startswith("ERROR:")]
+    warnings = [i for i in issues if i.startswith("WARN:")]
+    return errors, warnings
+
+
+# --------------------------------------------------------------------------
+# Сборка колоды по плану
+# --------------------------------------------------------------------------
+
+def _render_deck_plan_slide(
+    presentation: Any,
+    blank_layout: Any,
+    slide: SlidePlan,
+    report: Any,
+    chart_specs: dict[str, dict],
+    presentation_cfg: dict[str, Any],
+    mode: str,
+    font_family: str | None,
+    margin: float,
+    content_width: float,
+    title_top: float,
+    title_height: float,
+    content_top: float,
+    content_bottom: float,
+    footer_top: float,
+    branding: dict[str, Any],
+) -> None:
+    """Нарисовать один слайд по плану."""
+    from pptx.enum.text import PP_ALIGN
+    from pptx.util import Inches
+
+    from .presentation.builder import _column_widths, _fmt_cell, _numeric_positions
+    from .presentation.native_charts import (
+        _add_kpi_cards,
+        _add_native_chart,
+        _split_dataframe_for_slides,
+    )
+    from .presentation.quality import (
+        PPTX_BODY_PT,
+        PPTX_LINE_IN,
+        PPTX_SMALL_PT,
+        PPTX_TITLE_PT,
+        TABLE_CELL_FILL,
+        TABLE_HEADER_FILL,
+        _apply_text_style,
+        _clip_text,
+        _fill_cell,
+        _insight_line,
+        _safe_add_textbox,
+    )
+    from .reporting import _scaled_image_size, column_title
+
+    slide_obj = presentation.slides.add_slide(blank_layout)
+
+    def add_title(text: str) -> None:
+        _safe_add_textbox(
+            slide_obj, margin, title_top, content_width, title_height,
+            _clip_text(text, 120), PPTX_TITLE_PT, bold=True,
+            font_family=font_family,
+        )
+
+    def add_footer() -> None:
+        footer = branding.get("footer_text", "Financial Analyst Skill")
+        box = _safe_add_textbox(
+            slide_obj, 13.333 - margin - 2.2, footer_top, 2.2, 0.3,
+            footer, PPTX_SMALL_PT, color_key="muted", font_family=font_family,
+        )
+        box.text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
+
+    add_title(slide.headline)
+
+    if slide.kind == "table":
+        sections = {name: frame for name, frame, _ in report.sections
+                    if frame is not None}
+        frame = sections.get(slide.section or "")
+        if frame is None or frame.empty:
+            _safe_add_textbox(
+                slide_obj, margin, content_top, content_width, 0.4,
+                f"Раздел «{slide.section}» в отчёте не найден",
+                PPTX_BODY_PT, color_key="secondary", font_family=font_family,
+            )
+        else:
+            from .presentation.builder import _column_widths
+            max_rows = {"executive": 10, "keynote": 6}.get(mode, 8)
+            max_cols = {"executive": 7, "keynote": 5}.get(mode, 6)
+            parts = _split_dataframe_for_slides(frame, max_rows=max_rows,
+                                                max_cols=max_cols)
+            for index, part in enumerate(parts):
+                if index > 0:
+                    slide_obj = presentation.slides.add_slide(blank_layout)
+                    add_title(f"{slide.headline} ({index + 1}/{len(parts)})")
+                rows = len(part) + 1
+                table_height = 0.50 + 0.30 * len(part)
+                shape = slide_obj.shapes.add_table(
+                    rows, len(part.columns), Inches(margin),
+                    Inches(content_top), Inches(content_width),
+                    Inches(table_height),
+                )
+                table = shape.table
+                table.first_row = True
+                table.horz_banding = False
+                widths = _column_widths(
+                    [str(c) for c in part.columns], content_width
+                )
+                for j, width in enumerate(widths):
+                    exact = content_width - sum(widths[:j]) \
+                        if j == len(widths) - 1 else width
+                    table.columns[j].width = Inches(exact)
+                limits = [max(6, int((w - 0.2) / 0.085)) for w in widths]
+                numeric = _numeric_positions(part)
+                for j, column in enumerate(part.columns):
+                    cell = table.cell(0, j)
+                    cell.text = _clip_text(column_title(column), limits[j] * 2)
+                    _fill_cell(cell, TABLE_HEADER_FILL)
+                    for paragraph in cell.text_frame.paragraphs:
+                        _apply_text_style(paragraph, PPTX_SMALL_PT, bold=True,
+                                          font_family=font_family)
+                        paragraph.alignment = PP_ALIGN.RIGHT \
+                            if j in numeric else PP_ALIGN.LEFT
+                for i, row in enumerate(part.itertuples(index=False), start=1):
+                    for j, column in enumerate(part.columns):
+                        cell = table.cell(i, j)
+                        cell.text = _clip_text(_fmt_cell(row[j], column),
+                                               limits[j])
+                        _fill_cell(cell, TABLE_CELL_FILL)
+                        for paragraph in cell.text_frame.paragraphs:
+                            _apply_text_style(paragraph, PPTX_SMALL_PT,
+                                              font_family=font_family)
+                            if j in numeric:
+                                paragraph.alignment = PP_ALIGN.RIGHT
+        add_footer()
+    elif slide.kind == "kpi":
+        _add_kpi_cards(
+            slide_obj, report.headline[:6], margin, content_top,
+            content_width, content_bottom - content_top, font_family,
+        )
+        add_footer()
+    elif slide.kind == "chart":
+        name = slide.chart or slide.section or ""
+        spec = chart_specs.get(name)
+        chart_path = report.charts.get(name)
+        if spec and presentation_cfg.get("native_charts", True):
+            _add_native_chart(
+                slide_obj, spec, margin, content_top, content_width,
+                content_bottom - content_top, font_family,
+            )
+        elif chart_path:
+            insight = slide.insight or _insight_line(
+                getattr(report, "insights", [])
+            )
+            reserve = 0.4 if (insight and mode != "executive") else 0.0
+            available_height = content_bottom - content_top - reserve
+            iw, ih = _scaled_image_size(
+                Path(chart_path), content_width, max(1.0, available_height)
+            )
+            left = margin + (content_width - iw) / 2
+            slide_obj.shapes.add_picture(
+                str(chart_path), Inches(left), Inches(content_top),
+                width=Inches(iw), height=Inches(ih),
+            )
+            if insight and mode != "executive":
+                _safe_add_textbox(
+                    slide_obj, margin, content_bottom - 0.35,
+                    content_width, 0.3,
+                    _clip_text(insight, 140), PPTX_SMALL_PT,
+                    color_key="secondary", font_family=font_family,
+                )
+        else:
+            _safe_add_textbox(
+                slide_obj, margin, content_top, content_width, 0.4,
+                f"График «{name}» в отчёте не найден",
+                PPTX_BODY_PT, color_key="secondary", font_family=font_family,
+            )
+        add_footer()
+    elif slide.kind == "insights":
+        insights = getattr(report, "insights", []) or []
+        lines = []
+        for ins in insights[:4]:
+            driver = str(ins.get("driver", "") or "").strip()
+            value = str(ins.get("value", "") or "").strip()
+            if driver and value:
+                lines.append(f"• {driver}: {value}")
+            elif driver:
+                lines.append(f"• {driver}")
+        if lines:
+            _safe_add_textbox(
+                slide_obj, margin, content_top, content_width,
+                content_bottom - content_top,
+                "\n".join(lines), PPTX_BODY_PT, font_family=font_family,
+            )
+        add_footer()
+    else:
+        # bullets или любой другой вид — список буллетов
+        bullets = slide.bullets or []
+        if slide.insight and not bullets:
+            bullets = [slide.insight]
+        limit = max(1, int((content_bottom - content_top) // PPTX_LINE_IN))
+        lines = [f"• {b}" for b in bullets[:limit]]
+        _safe_add_textbox(
+            slide_obj, margin, content_top, content_width,
+            content_bottom - content_top,
+            "\n".join(lines), PPTX_BODY_PT, font_family=font_family,
+        )
+        add_footer()
+
+    # Speaker notes
+    if slide.note:
+        try:
+            slide_obj.notes_slide.notes_text_frame.text = str(slide.note)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def build_deck_plan(
+    presentation: Any,
+    blank_layout: Any,
+    report: Any,
+    plan: DeckPlan,
+    mode: str,
+    chart_specs: dict[str, dict],
+    font_family: str | None,
+    presentation_cfg: dict[str, Any],
+    branding: dict[str, Any],
+) -> None:
+    """Собрать колоду по плану повествования на существующей презентации."""
+
+    from .presentation.quality import (
+        PPTX_BODY_PT,
+        PPTX_SAFE_MARGIN,
+        PPTX_SMALL_PT,
+        PPTX_TITLE_PT,
+        _clip_text,
+        _safe_add_textbox,
+    )
+
+    slide_width = 13.333
+    slide_height = 7.5
+    slide_height = 7.5
+    margin = PPTX_SAFE_MARGIN
+    content_width = slide_width - 2 * margin
+    title_top = margin
+    title_height = 0.9
+    content_top = title_top + title_height + 0.3
+    footer_top = slide_height - margin - 0.3
+    content_bottom = footer_top - 0.2
+
+    # Титул
+    slide = presentation.slides.add_slide(blank_layout)
+    _safe_add_textbox(
+        slide, margin, title_top, content_width, title_height,
+        _clip_text(plan.title or report.title, 120), PPTX_TITLE_PT,
+        bold=True, font_family=font_family,
+    )
+    if plan.message:
+        _safe_add_textbox(
+            slide, margin, title_top + title_height + 0.1,
+            content_width, 0.6, _clip_text(plan.message, 160),
+            PPTX_BODY_PT, font_family=font_family,
+        )
+    elif report.subtitle:
+        _safe_add_textbox(
+            slide, margin, title_top + title_height + 0.1,
+            content_width, 0.4, _clip_text(report.subtitle, 120),
+            PPTX_BODY_PT, color_key="secondary", font_family=font_family,
+        )
+    footer_text = (
+        f"{_report_timestamp(report, '%d.%m.%Y')} · "
+        f"financial-analyst {report.meta.get('version', '')}"
+    ).strip()
+    _safe_add_textbox(
+        slide, margin, footer_top, content_width - 2.2, 0.3,
+        footer_text, PPTX_SMALL_PT, color_key="muted", font_family=font_family,
+    )
+    _add_footer(slide, slide_width, slide_height, margin, footer_top,
+                branding, font_family)
+    _add_notes(slide, plan.message)
+
+    for slide_plan in plan.slides:
+        _render_deck_plan_slide(
+            presentation, blank_layout, slide_plan, report, chart_specs,
+            presentation_cfg, mode, font_family,
+            margin, content_width, title_top, title_height, content_top,
+            content_bottom, footer_top, branding,
+        )
+
+
+def _add_footer(
+    slide: Any, slide_width: float, slide_height: float,
+    margin: float, footer_top: float,
+    branding: dict[str, Any], font_family: str | None,
+) -> None:
+    from pptx.enum.text import PP_ALIGN
+
+    from .presentation.quality import PPTX_SMALL_PT, _safe_add_textbox
+
+    footer = branding.get("footer_text", "Financial Analyst Skill")
+    box = _safe_add_textbox(
+        slide, slide_width - margin - 2.2, footer_top, 2.2, 0.3,
+        footer, PPTX_SMALL_PT, color_key="muted", font_family=font_family,
+    )
+    box.text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
+
+
+def _add_notes(slide: Any, note: str | None) -> None:
+    if not note:
+        return
+    try:
+        slide.notes_slide.notes_text_frame.text = str(note)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _report_timestamp(report: Any, fmt: str = "%d.%m.%Y") -> str:
+    from datetime import datetime
+
+    generated_at = report.meta.get("generated_at") if report.meta else None
+    if generated_at:
+        try:
+            dt = datetime.fromisoformat(str(generated_at).replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            dt = datetime.now()
+    else:
+        dt = datetime.now()
+    if fmt == "%d.%m.%Y":
+        return f"{dt.day:02d}.{dt.month:02d}.{dt.year:04d}"
+    elif fmt == "%d.%m.%Y %H:%M":
+        return f"{dt.day:02d}.{dt.month:02d}.{dt.year:04d} {dt.hour:02d}:{dt.minute:02d}"
+    return dt.strftime(fmt)

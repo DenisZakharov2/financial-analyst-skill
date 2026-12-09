@@ -39,7 +39,7 @@ extra-formats = ["pyarrow>=15.0,<19", "odfpy>=1.4,<2"]
 
 [tool.setuptools]
 package-dir = {"" = "skills/financial-analyst/scripts"}
-packages = ["finanalyst", "finanalyst.adapters", "finanalyst.metrics", "finanalyst.packs", "finanalyst.packs.generic", "finanalyst.packs.ru_bank", "finanalyst.packs.insurance", "finanalyst.packs.pension"]
+packages = ["finanalyst", "finanalyst.adapters", "finanalyst.deck", "finanalyst.metrics", "finanalyst.packs", "finanalyst.packs.generic", "finanalyst.packs.ru_bank", "finanalyst.packs.insurance", "finanalyst.packs.pension", "finanalyst.presentation", "finanalyst.presentation.layouts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
