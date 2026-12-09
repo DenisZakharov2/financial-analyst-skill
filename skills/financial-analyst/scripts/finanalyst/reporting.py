@@ -18,7 +18,6 @@ import numpy as np
 import pandas as pd
 
 from .core import QualityReport
-from .deck import DeckPlan, split_issues, validate_deck_plan  # noqa: F401
 from .presentation.quality import DOCX_COLORS, DOCX_SIZES  # noqa: F401  — реэкспорт для обратной совместимости
 
 PAGE_WIDTH_INCHES = 6.5
