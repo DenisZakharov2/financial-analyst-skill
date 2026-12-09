@@ -18,6 +18,7 @@ def _stage_reports(p: _Pipeline) -> None:
     meta = dict(p.metrics_payload["meta"])
     meta["presentation_mode"] = presentation.get("mode", "balanced")
     meta["pptx_template"] = presentation.get("template")
+    meta["deck_plan"] = presentation.get("deck_plan")
     meta["presentation"] = presentation
     meta["branding"] = p.config.branding or {}
     report = ReportData(
