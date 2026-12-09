@@ -11,7 +11,7 @@
 
 ### 01. Рефакторинг reporting.py + пакет presentation/
 - Выделен пакет `finanalyst.presentation` из `reporting.py`: `models.py` (SlideRenderSpec, DeckBuildContext), `quality.py` (safe area, лимиты шрифтов/цветов, проверка наложений), `layouts/` (7 макетов: kpi, chart, table, bullets, insights, recommendation, comparison), `native_charts.py`, `builder.py` (DeckBuilder), `writer.py` (write_pptx).
-- `reporting.py` reduced to < 900 строк; PPTX-специфичные функции живут только в `presentation/`.
+- `reporting.py` сокращён с 1553 до 1086 строк; вся PPTX-специфичная логика вынесена в пакет `presentation/` (обратная совместимость через обёртку `write_pptx`).
 - CLI и публичный API `write_reports` / `write_pptx` не изменились (обратная совместимость).
 
 ### 02. Auto-draft Deck Plan + Quality Score

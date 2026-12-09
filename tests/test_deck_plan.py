@@ -79,6 +79,11 @@ class TestLoading:
         with pytest.raises(ValueError, match="вид слайда"):
             DeckPlan.load(path)
 
+    def test_version_2_1_accepted(self, tmp_path):
+        path = _write_plan(tmp_path, _plan_dict([{"headline": "Тест"}], version="2.1"))
+        plan = DeckPlan.load(path)
+        assert plan.version == "2.1"
+
 
 class TestValidator:
     def test_label_headline_is_error(self):

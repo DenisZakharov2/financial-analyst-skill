@@ -33,6 +33,8 @@ metadata:
 - Нужно сегментировать клиентов: матрица RFM + Risk и кластеры.
 - Нужно сравнить две выгрузки: сверка схем, портфельный Bridge (New / Churn / Expansion / Contraction, retention, NRR), P&L variance.
 - Нужен готовый отчёт в DOCX/PDF/XLSX/PPTX/RTF/HTML с проверяемыми числами и контролем ПДн (`--pii-mode`).
+- Нужен черновик презентации по insights: `--draft-deck` (создаёт `deck-plan-draft.json` с `quality_score`, который затем дорабатывается и передаётся через `--deck-plan`).
+- Нужно быстро объяснить метрику без запуска пайплайна: подкоманда `explain --metric par30` (или `explain --list` для каталога метрик).
 
 ## Когда не использовать
 
@@ -103,6 +105,15 @@ metadata:
      3. один тезис на слайд, заголовок — вывод, а не ярлык;
      4. что уходит в приложение, а что остаётся на экране.
    - Сохраните план в JSON по схеме `references/schemas/deck-plan-2.0.json` (пример — `templates/deck-plan.json`) и соберите колоду: `python scripts/analyze.py --data-dir ./data --out ./reports --format pptx --deck-plan deck.json`.
+   - Можно сначала сгенерировать черновик плана из уже посчитанных инсайтов:
+     ```bash
+     python scripts/analyze.py --data-dir ./data --out ./reports --draft-deck --draft-mode board
+     ```
+     Файл `deck-plan-draft.json` появится в `--out` (с `quality_score` и `auto_generated: true`). Доработайте заголовки и заглушку рекомендаций, затем передайте файл через `--deck-plan`.
+   - Оценить готовый план:
+     ```bash
+     python scripts/analyze.py --score-deck path/to/deck-plan.json
+     ```
    - Валидатор плана останавливает сборку, если заголовок — ярлык, заголовок повторяется, буллетов больше пяти, буллет длиннее пяти слов или превышен бюджет слайдов.
    - Если пользователь предоставил шаблон (`.pptx` для PPTX) — передай его в генератор через `--pptx-template`.
    - Генератор обязан соблюдать правила из `references/presentation-quality.md` (нет наложений, всё помещается, ≤3 цвета и ≤3 размера основного текста). Для PDF и DOCX применяются те же принципы качества вёрстки, адаптированные под страничный формат.
@@ -161,7 +172,9 @@ CSV, XLS, XLSX, ODS, Parquet, Feather/Arrow IPC. Широкие листы Excel
 | `2` | Проблема с данными, конфигом или входом: каталог не найден, файл не читается, провален quality gate при `--strict`, ПДн в открытом виде при `--pii-mode=strict`, недопустимый `--chunksize` | Не перезапускать «как есть»; показать сообщение, исправить вход |
 | `1` | Непредвиденная ошибка (баг или сбой окружения) | Показывать traceback целиком, это не ошибка данных |
 
-Разбиения «данные / quality gate / плагин / отчёт» по разным кодам нет: провал
+Подкоманда `explain` и флаг `--draft-deck` завершаются с кодом `0` при успехе.
+
+Разбиения «данные / quality gate / плагин / отчёт» по разным кодам нет:
 quality gate и ошибка данных оба дают `2`, сбой плагина вообще не роняет прогон —
 он попадает в `warnings`, а код остаётся `0`. Расширение кодов — отдельное
 изменение с ломающей совместимость ценой, в 2.3.0 не делается.
@@ -231,6 +244,10 @@ python scripts/check_skill.py
 | `references/style-ru.md` | Языковые правила и линтер |
 | `references/presentation-quality.md` | Жёсткие правила качества слайдов (нет наложений, лимиты шрифтов, контраст) |
 | `references/presentation-narrative.md` | Повествование колоды: главная мысль, фреймворки, заголовки-выводы, бюджет слайдов |
+| `references/schemas/deck-plan-2.1.json` | Схема плана презентации v2.1 (новые kind, quality_score, auto_generated) |
+| `references/metric-explain.json` | Каталог метрик для команды `explain` |
+| `scripts/finanalyst/presentation/` | Пакет генерации PPTX (builder, layouts, draft, quality) |
+| `scripts/finanalyst/explain.py` | Реализация команды `explain` |
 | `references/schemas/deck-plan-2.0.json` | Схема JSON-плана презентации |
 | `references/presentation-questionnaire.md` | Опросник, если пользователь не указал предпочтения по презентации |
 | `references/examples.md` | Примеры запросов |
