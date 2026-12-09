@@ -291,6 +291,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Не показывать карточки KPI")
     parser.add_argument("--max-slides", type=int, default=None,
                         help="Максимум слайдов в режиме board (по умолчанию 12)")
+    parser.add_argument("--deck-plan", type=Path, default=None,
+                        help="Путь к JSON-плану презентации: повествование и заголовки-выводы")
     # Визуализация (CLI overrides для YAML config.visuals)
     parser.add_argument("--chart-theme", default=None, choices=["banking_light", "banking_dark", "minimal"],
                         help="Тема графиков (перезаписывает YAML config.visuals.theme)")

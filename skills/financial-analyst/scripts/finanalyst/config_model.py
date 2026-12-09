@@ -124,6 +124,7 @@ class PresentationConfig(BaseModel):
 
     mode: Literal["executive", "keynote", "balanced", "board"] = "balanced"
     template: Optional[str] = None
+    deck_plan: Optional[str] = None
     include_kpi_slide: bool = True
     max_slides: int = Field(default=12, ge=1, le=50)
     native_charts: bool = True

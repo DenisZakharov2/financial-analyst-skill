@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from .core import QualityReport
+from .deck import DeckPlan, split_issues, validate_deck_plan
 
 PAGE_WIDTH_INCHES = 6.5
 
@@ -685,6 +686,7 @@ PPTX_TITLE_PT = 28
 PPTX_BODY_PT = 16
 PPTX_SMALL_PT = 12
 PPTX_SAFE_MARGIN = 0.6  # дюймы; правило требует не меньше 0.5
+FOOTER_WIDTH_IN = 2.2    # дюймы; блок подписи бренда в правом нижнем углу
 PPTX_FONT_FAMILY = "Calibri"
 PPTX_LINE_IN = 0.27      # строка 16 pt
 PPTX_TABLE_ROW_IN = 0.30
@@ -926,6 +928,247 @@ def _split_dataframe_for_slides(frame: pd.DataFrame, max_rows: int = 8,
     return parts
 
 
+def _fill_slide_table(slide, part, margin, content_top, content_width,
+                       font_family):
+    """Нарисовать таблицу на слайде: заголовок, ширины, выравнивание, заливка."""
+    from pptx.enum.text import PP_ALIGN
+    from pptx.util import Inches
+
+    rows = len(part) + 1
+    table_height = PPTX_TABLE_HEADER_IN + PPTX_TABLE_ROW_IN * len(part)
+    shape = slide.shapes.add_table(rows, len(part.columns), Inches(margin),
+                                   Inches(content_top), Inches(content_width),
+                                   Inches(table_height))
+    table = shape.table
+    table.first_row = True
+    table.horz_banding = False
+    widths = _column_widths([str(column) for column in part.columns], content_width)
+    for j, width in enumerate(widths):
+        exact = content_width - sum(widths[:j]) if j == len(widths) - 1 else width
+        table.columns[j].width = Inches(exact)
+    # 12 pt Calibri ≈ 0.085 дюйма на знак; заголовок занимает две строки.
+    limits = [max(6, int((width - 0.2) / 0.085)) for width in widths]
+    numeric = _numeric_positions(part)
+    for j, column in enumerate(part.columns):
+        cell = table.cell(0, j)
+        cell.text = _clip_text(column_title(column), limits[j] * 2)
+        _fill_cell(cell, TABLE_HEADER_FILL)
+        for paragraph in cell.text_frame.paragraphs:
+            _apply_text_style(paragraph, PPTX_SMALL_PT, bold=True,
+                              font_family=font_family)
+            paragraph.alignment = PP_ALIGN.RIGHT if j in numeric else PP_ALIGN.LEFT
+    for i, row in enumerate(part.itertuples(index=False), start=1):
+        for j, column in enumerate(part.columns):
+            cell = table.cell(i, j)
+            cell.text = _clip_text(_fmt_cell(row[j], column), limits[j])
+            _fill_cell(cell, TABLE_CELL_FILL)
+            for paragraph in cell.text_frame.paragraphs:
+                _apply_text_style(paragraph, PPTX_SMALL_PT,
+                                  font_family=font_family)
+                if j in numeric:
+                    paragraph.alignment = PP_ALIGN.RIGHT
+
+
+def _render_plan_chart(slide, spec, report, chart_specs, presentation_cfg, mode,
+                       margin, content_top, content_width, content_bottom,
+                       font_family):
+    """График слайда плана: нативный график, иначе PNG из папки charts."""
+    from pptx.util import Inches
+
+    name = spec.chart or spec.section or ""
+    chart_spec = chart_specs.get(name)
+    chart_path = report.charts.get(name)
+
+    if chart_spec and presentation_cfg.get("native_charts", True):
+        _add_native_chart(slide, chart_spec, margin, content_top, content_width,
+                          content_bottom - content_top, font_family)
+        source = spec.source or chart_spec.get("source")
+        if source:
+            _safe_add_textbox(slide, margin, content_bottom - 0.3, content_width, 0.25,
+                              f"Источник: {source}", PPTX_SMALL_PT,
+                              color_key="muted", font_family=font_family)
+        return
+
+    if chart_path and Path(chart_path).exists():
+        insight = spec.insight or _insight_line(getattr(report, "insights", []))
+        reserve = 0.4 if (insight and mode != "executive") else 0.0
+        available_height = content_bottom - content_top - reserve
+        image_width, image_height = _scaled_image_size(
+            Path(chart_path), content_width, max(1.0, available_height)
+        )
+        left = margin + (content_width - image_width) / 2
+        slide.shapes.add_picture(str(chart_path), Inches(left), Inches(content_top),
+                                 width=Inches(image_width), height=Inches(image_height))
+        if insight and mode != "executive":
+            _safe_add_textbox(slide, margin, content_bottom - 0.35, content_width, 0.3,
+                              _clip_text(insight, 140), PPTX_SMALL_PT,
+                              color_key="secondary", font_family=font_family)
+        if spec.source:
+            _safe_add_textbox(slide, margin, content_bottom - 0.3, content_width, 0.25,
+                              f"Источник: {spec.source}", PPTX_SMALL_PT,
+                              color_key="muted", font_family=font_family)
+        return
+
+    _safe_add_textbox(slide, margin, content_top, content_width, 0.4,
+                      f"График «{name}» в отчёте не найден", PPTX_BODY_PT,
+                      color_key="secondary", font_family=font_family)
+
+
+def _render_plan_insights(slide, report, margin, content_top, content_width,
+                           height, font_family):
+    """Слайд выводов: строки из insights с указанием серьёзности."""
+    insights = getattr(report, "insights", []) or []
+    lines: list[str] = []
+    for insight in insights[:4]:
+        driver = str(insight.get("driver", "") or "").strip()
+        value = str(insight.get("value", "") or "").strip()
+        severity = str(insight.get("severity", "") or "").strip()
+        if driver and value:
+            suffix = f" ({severity})" if severity else ""
+            lines.append(f"• {driver}: {value}{suffix}")
+        elif driver:
+            lines.append(f"• {driver}")
+    if lines:
+        _safe_add_textbox(slide, margin, content_top, content_width, height,
+                          "\n".join(lines), PPTX_BODY_PT, font_family=font_family)
+
+
+def _render_deck_plan(presentation, blank_layout, report, plan, mode, chart_specs,
+                      font_family, presentation_cfg, branding, *, slide_width,
+                      slide_height, margin, content_width, title_top, title_height,
+                      content_top, content_bottom, footer_top):
+    """Собрать колоду по плану повествования.
+
+    План задаёт содержание слайдов: заголовок-вывод, его опора и заметку
+    докладчика. Гарантии вёрстки те же, что и у автоматической колоды:
+    safe area, три размера, три цвета текста, один шрифт семейства.
+    """
+    from pptx.enum.text import PP_ALIGN
+
+    def add_title(slide, text: str) -> None:
+        _safe_add_textbox(slide, margin, title_top, content_width, title_height,
+                          _clip_text(text, 120), PPTX_TITLE_PT, bold=True,
+                          font_family=font_family)
+
+    def add_footer(slide) -> None:
+        footer = branding.get("footer_text", "Financial Analyst Skill")
+        box = _safe_add_textbox(slide, slide_width - margin - FOOTER_WIDTH_IN,
+                                footer_top, FOOTER_WIDTH_IN, 0.3,
+                                footer, PPTX_SMALL_PT, color_key="muted",
+                                font_family=font_family)
+        box.text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
+
+    def add_note(slide, note: str | None) -> None:
+        if not note:
+            return
+        try:
+            slide.notes_slide.notes_text_frame.text = str(note)
+        except Exception:  # noqa: BLE001 - заметка не должна ломать сборку
+            pass
+
+    def add_source(slide, text: str | None) -> None:
+        if not text:
+            return
+        _safe_add_textbox(slide, margin, content_bottom - 0.3, content_width, 0.25,
+                          _clip_text(text, 140), PPTX_SMALL_PT, color_key="muted",
+                          font_family=font_family)
+
+    # Титул: главная мысль плана идёт подзаголовком.
+    slide = presentation.slides.add_slide(blank_layout)
+    add_title(slide, plan.title or report.title)
+    if plan.message:
+        _safe_add_textbox(slide, margin, title_top + title_height + 0.1,
+                          content_width, 0.6, _clip_text(plan.message, 160),
+                          PPTX_BODY_PT, font_family=font_family)
+    elif report.subtitle:
+        _safe_add_textbox(slide, margin, title_top + title_height + 0.1,
+                          content_width, 0.4, _clip_text(report.subtitle, 120),
+                          PPTX_BODY_PT, color_key="secondary", font_family=font_family)
+    footer_text = (f"{report_timestamp(report, '%d.%m.%Y')} · "
+                   f"financial-analyst {report.meta.get('version', '')}").strip()
+    _safe_add_textbox(slide, margin, footer_top, content_width - FOOTER_WIDTH_IN, 0.3,
+                      footer_text, PPTX_SMALL_PT, color_key="muted",
+                      font_family=font_family)
+    add_footer(slide)
+    add_note(slide, plan.message)
+
+    sections = {name: frame for name, frame, _note in report.sections
+                if frame is not None}
+    max_rows = {"executive": 10, "keynote": 6}.get(mode, 8)
+    max_cols = {"executive": 7, "keynote": 5}.get(mode, 6)
+    fit_rows = int((content_bottom - content_top - PPTX_TABLE_HEADER_IN) // PPTX_TABLE_ROW_IN)
+    max_rows = max(2, min(max_rows, fit_rows))
+
+    for spec in plan.slides:
+        kind = spec.kind
+
+        if kind == "agenda":
+            slide = presentation.slides.add_slide(blank_layout)
+            add_title(slide, spec.headline)
+            agenda = [item.headline for item in plan.slides
+                      if item.kind != "agenda" and item.headline]
+            limit = max(1, int((content_bottom - content_top) // PPTX_LINE_IN))
+            _safe_add_textbox(slide, margin + 0.2, content_top, content_width - 0.4,
+                              content_bottom - content_top,
+                              "\n".join(f"{index + 1}. {item}"
+                                        for index, item in enumerate(agenda[:limit])),
+                              PPTX_BODY_PT, font_family=font_family)
+            add_footer(slide)
+            add_note(slide, spec.note)
+            continue
+
+        if kind == "table":
+            frame = sections.get(spec.section or "")
+            if frame is None or frame.empty:
+                slide = presentation.slides.add_slide(blank_layout)
+                add_title(slide, spec.headline)
+                _safe_add_textbox(slide, margin, content_top, content_width, 0.4,
+                                  f"Раздел «{spec.section}» в отчёте не найден",
+                                  PPTX_BODY_PT, color_key="secondary",
+                                  font_family=font_family)
+                add_footer(slide)
+                add_note(slide, spec.note)
+                continue
+            parts = _split_dataframe_for_slides(frame, max_rows=max_rows,
+                                                max_cols=max_cols)
+            for index, part in enumerate(parts):
+                slide = presentation.slides.add_slide(blank_layout)
+                title = (spec.headline if len(parts) == 1
+                         else f"{spec.headline} ({index + 1}/{len(parts)})")
+                add_title(slide, title)
+                _fill_slide_table(slide, part, margin, content_top, content_width,
+                                  font_family)
+                add_source(slide, f"Источник: {spec.source}" if spec.source else None)
+                add_footer(slide)
+                add_note(slide, spec.note)
+            continue
+
+        slide = presentation.slides.add_slide(blank_layout)
+        add_title(slide, spec.headline)
+        if kind == "kpi":
+            _add_kpi_cards(slide, report.headline[:6], margin, content_top,
+                           content_width, content_bottom - content_top, font_family)
+        elif kind == "chart":
+            _render_plan_chart(slide, spec, report, chart_specs, presentation_cfg,
+                               mode, margin, content_top, content_width,
+                               content_bottom, font_family)
+        elif kind == "insights":
+            _render_plan_insights(slide, report, margin, content_top, content_width,
+                                  content_bottom - content_top, font_family)
+        else:
+            lines = [f"• {bullet}" for bullet in spec.bullets]
+            if not lines and spec.insight:
+                lines = [spec.insight]
+            limit = max(1, int((content_bottom - content_top) // PPTX_LINE_IN))
+            _safe_add_textbox(slide, margin, content_top, content_width,
+                              content_bottom - content_top, "\n".join(lines[:limit]),
+                              PPTX_BODY_PT, font_family=font_family)
+        if kind != "table":
+            add_source(slide, f"Источник: {spec.source}" if spec.source else None)
+        add_footer(slide)
+        add_note(slide, spec.note)
+
+
 def write_pptx(report: ReportData, path: Path, template_path: Path | None = None,
                mode: str | None = None,
                chart_specs: dict[str, dict] | None = None) -> Path:
@@ -943,6 +1186,20 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
     presentation_cfg = report.meta.get("presentation") or {}
     branding = report.meta.get("branding") or {}
     chart_specs = chart_specs or report.chart_specs or {}
+
+    # План презентации: повествование и заголовки задаёт агент, скрипт проверяет
+    # план и собирает слайды. Ошибки плана останавливают сборку.
+    deck_plan = None
+    plan_path = report.meta.get("deck_plan")
+    if plan_path:
+        deck_plan = DeckPlan.load(plan_path)
+        errors, warnings = split_issues(validate_deck_plan(deck_plan, mode))
+        if warnings:
+            report.meta.setdefault("deck_plan_warnings", []).extend(warnings)
+        if errors:
+            raise ValueError(
+                "План презентации не прошёл проверку:\n- " + "\n- ".join(errors)
+            )
 
     if template:
         template = Path(template)
@@ -980,10 +1237,26 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
 
     def add_footer(slide) -> None:
         footer = branding.get("footer_text", "Financial Analyst Skill")
-        box = _safe_add_textbox(slide, slide_width - margin - 0.9, footer_top, 0.9, 0.3,
+        # Блок футера шире прежних 0.9 дюйма: иначе подпись бренда
+        # переносится на три строки в углу слайда.
+        box = _safe_add_textbox(slide, slide_width - margin - FOOTER_WIDTH_IN,
+                                footer_top, FOOTER_WIDTH_IN, 0.3,
                                 footer, PPTX_SMALL_PT,
                                 color_key="muted", font_family=font_family)
         box.text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
+
+    # Колода по плану: содержание слайдов полностью задано агентом.
+    if deck_plan is not None:
+        _render_deck_plan(
+            presentation, blank_layout, report, deck_plan, mode, chart_specs,
+            font_family, presentation_cfg, branding,
+            slide_width=slide_width, slide_height=slide_height, margin=margin,
+            content_width=content_width, title_top=title_top,
+            title_height=title_height, content_top=content_top,
+            content_bottom=content_bottom, footer_top=footer_top,
+        )
+        presentation.save(str(path))
+        return path
 
     # Титульный слайд
     slide = presentation.slides.add_slide(blank_layout)
@@ -994,7 +1267,7 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
                           color_key="secondary", font_family=font_family)
     footer_text = (f"{report_timestamp(report, '%d.%m.%Y')} · "
                    f"financial-analyst {report.meta.get('version', '')}").strip()
-    _safe_add_textbox(slide, margin, footer_top, content_width - 0.9, 0.3,
+    _safe_add_textbox(slide, margin, footer_top, content_width - FOOTER_WIDTH_IN, 0.3,
                       footer_text, PPTX_SMALL_PT, color_key="muted",
                       font_family=font_family)
     add_footer(slide)
@@ -1104,39 +1377,8 @@ def write_pptx(report: ReportData, path: Path, template_path: Path | None = None
             title = name if len(parts) == 1 else f"{name} ({index + 1}/{len(parts)})"
             add_title(slide, title)
 
-            rows = len(part) + 1
-            table_height = PPTX_TABLE_HEADER_IN + PPTX_TABLE_ROW_IN * len(part)
-            shape = slide.shapes.add_table(rows, len(part.columns), Inches(margin),
-                                           Inches(content_top), Inches(content_width),
-                                           Inches(table_height))
-            table = shape.table
-            table.first_row = True
-            table.horz_banding = False
-            widths = _column_widths([str(column) for column in part.columns], content_width)
-            for j, width in enumerate(widths):
-                exact = content_width - sum(widths[:j]) if j == len(widths) - 1 else width
-                table.columns[j].width = Inches(exact)
-            # 12 pt Calibri ≈ 0.085 дюйма на знак; заголовок занимает две строки.
-            limits = [max(6, int((width - 0.2) / 0.085)) for width in widths]
-            numeric = _numeric_positions(part)
-            for j, column in enumerate(part.columns):
-                cell = table.cell(0, j)
-                cell.text = _clip_text(column_title(column), limits[j] * 2)
-                _fill_cell(cell, TABLE_HEADER_FILL)
-                for paragraph in cell.text_frame.paragraphs:
-                    _apply_text_style(paragraph, PPTX_SMALL_PT, bold=True,
-                                      font_family=font_family)
-                    paragraph.alignment = PP_ALIGN.RIGHT if j in numeric else PP_ALIGN.LEFT
-            for i, row in enumerate(part.itertuples(index=False), start=1):
-                for j, column in enumerate(part.columns):
-                    cell = table.cell(i, j)
-                    cell.text = _clip_text(_fmt_cell(row[j], column), limits[j])
-                    _fill_cell(cell, TABLE_CELL_FILL)
-                    for paragraph in cell.text_frame.paragraphs:
-                        _apply_text_style(paragraph, PPTX_SMALL_PT,
-                                          font_family=font_family)
-                        if j in numeric:
-                            paragraph.alignment = PP_ALIGN.RIGHT
+            _fill_slide_table(slide, part, margin, content_top, content_width,
+                              font_family)
             add_footer(slide)
 
     for name, chart_path in charts:

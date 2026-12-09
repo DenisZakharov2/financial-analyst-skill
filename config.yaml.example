@@ -28,6 +28,7 @@ title: "Финансовый аналитический отчёт"
 presentation:
   mode: balanced          # executive | keynote | balanced | board
   template: null          # путь к .pptx-шаблону или null
+  deck_plan: null         # путь к JSON-плану презентации (повествование и заголовки)
   include_kpi_slide: true # карточки KPI на первом содержательном слайде (board/любой режим)
   max_slides: 12          # максимум слайдов в режиме board
   native_charts: true     # нативные графики PowerPoint там, где данные подходят
