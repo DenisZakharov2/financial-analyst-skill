@@ -89,6 +89,7 @@ class PipelineConfig:
         default_factory=lambda: {
             "mode": "balanced",
             "template": None,
+            "deck_plan": None,
             "include_kpi_slide": True,
             "max_slides": 12,
             "native_charts": True,
@@ -407,6 +408,8 @@ def merge_configs(
         result.presentation = {**(result.presentation or {}), "max_slides": cli_args["max_slides"]}
     if cli_args.get("pptx_template"):
         result.presentation = {**(result.presentation or {}), "template": str(cli_args["pptx_template"])}
+    if cli_args.get("deck_plan"):
+        result.presentation = {**(result.presentation or {}), "deck_plan": str(cli_args["deck_plan"])}
 
     # Визуализация: CLI overrides для config.visuals
     visuals_keys = {
