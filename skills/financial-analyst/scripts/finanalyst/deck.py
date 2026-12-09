@@ -549,3 +549,76 @@ def _report_timestamp(report: Any, fmt: str = "%d.%m.%Y") -> str:
     elif fmt == "%d.%m.%Y %H:%M":
         return f"{dt.day:02d}.{dt.month:02d}.{dt.year:04d} {dt.hour:02d}:{dt.minute:02d}"
     return dt.strftime(fmt)
+
+
+# --------------------------------------------------------------------------
+# Контрастность палитры презентации (WCAG 2.x)
+# --------------------------------------------------------------------------
+
+TEXT_SAFE_COLORS: dict[str, str] = {
+    "primary": "#1F2937",
+    "secondary": "#374151",
+    "muted": "#6B7280",
+    "text_positive": "#065F46",
+    "text_negative": "#991B1B",
+    "text_warning": "#92400E",
+    "text_data": "#1D4ED8",
+}
+
+
+def parse_hex(value: str) -> tuple[int, int, int]:
+    """Распарсить #RRGGBB или #RGB в кортеж (R, G, B) 0–255."""
+    value = value.lstrip("#")
+    if len(value) == 3:
+        value = "".join(c * 2 for c in value)
+    if len(value) != 6:
+        raise ValueError(f"Некорректный цвет: {value!r}")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def _relative_luminance(r: int, g: int, b: int) -> float:
+    """Относительная яркость по WCAG 2.x."""
+    def channel(c: int) -> float:
+        normalized = c / 255.0
+        return normalized / 12.92 if normalized <= 0.03928 else ((normalized + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+
+def contrast_ratio(color1: str, color2: str) -> float:
+    """Коэффициент контраста между двумя цветами (WCAG 2.x).
+
+    Возвращает значение от 1:1 до 21:1.
+    """
+    l1 = _relative_luminance(*parse_hex(color1))
+    l2 = _relative_luminance(*parse_hex(color2))
+    light = max(l1, l2)
+    dark = min(l1, l2)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def audit_palette(colors: dict[str, str]) -> list[dict[str, object]]:
+    """Аудит палитры: для каждого цвета считает контраст с белым и AA-статус."""
+    rows: list[dict[str, object]] = []
+    for role, hex_value in colors.items():
+        ratio = contrast_ratio(hex_value, "#FFFFFF")
+        rows.append({
+            "role": role,
+            "color": hex_value,
+            "ratio": round(ratio, 2),
+            "aa_text": ratio >= 4.5,
+        })
+    return rows
+
+
+def palette_issues(colors: dict[str, str]) -> list[str]:
+    """Вернуть список проблем палитры: цвета с контрастом < 4.5:1 для текста."""
+    issues: list[str] = []
+    for role, hex_value in colors.items():
+        ratio = contrast_ratio(hex_value, "#FFFFFF")
+        if ratio < 4.5:
+            issues.append(
+                f"ERROR: цвет '{role}' ({hex_value}) имеет контраст "
+                f"{ratio:.2f}:1 на белом, меньше 4.5:1"
+            )
+    return issues
+
