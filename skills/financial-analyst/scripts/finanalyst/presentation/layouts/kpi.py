@@ -8,7 +8,13 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from ..models import SlideRenderSpec
-from ..quality import PPTX_BODY_PT, PPTX_SAFE_MARGIN, PPTX_SMALL_PT, PPTX_TITLE_PT, _clip_text, _safe_add_textbox
+from ..quality import (
+    PPTX_SAFE_MARGIN,
+    PPTX_SMALL_PT,
+    PPTX_TITLE_PT,
+    _clip_text,
+    _safe_add_textbox,
+)
 
 
 class KPILayout:
@@ -21,7 +27,6 @@ class KPILayout:
     }
 
     def render(self, slide, spec: SlideRenderSpec, ctx) -> None:
-        from pptx.enum.text import PP_ALIGN
 
         slide_width = (ctx.prs.slide_width or Inches(13.333)) / 914400
         slide_height = (ctx.prs.slide_height or Inches(7.5)) / 914400
@@ -96,7 +101,6 @@ class KPILayout:
         self._add_footer(slide, slide_width, slide_height, margin, footer_top, ctx)
 
     def _add_footer(self, slide, slide_width, slide_height, margin, footer_top, ctx) -> None:
-        from pptx.enum.text import PP_ALIGN
         from ..quality import _safe_add_textbox
 
         footer = ctx.branding.get("footer_text", "Financial Analyst Skill")

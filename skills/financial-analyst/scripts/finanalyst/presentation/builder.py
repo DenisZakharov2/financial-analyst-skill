@@ -10,20 +10,30 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from pptx import Presentation
+from pptx import Presentation as _Presentation
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches
 
-from .layouts import get_layout
-from .models import DeckBuildContext, SlideRenderSpec
+from .models import DeckBuildContext
 from .native_charts import _add_kpi_cards, _add_native_chart, _split_dataframe_for_slides
 from .quality import (
-    PPTX_BODY_PT, PPTX_LINE_IN, PPTX_SAFE_MARGIN, PPTX_SMALL_PT, PPTX_TITLE_PT,
-    PPTX_TABLE_HEADER_IN, PPTX_TABLE_ROW_IN,
-    _rgb, _fill_cell, _apply_text_style, _safe_add_textbox, _clip_text,
-    _chart_title, _insight_line, check_font_limits, check_no_overlaps,
-    TABLE_CELL_FILL, TABLE_HEADER_FILL,
+    PPTX_BODY_PT,
+    PPTX_LINE_IN,
+    PPTX_SAFE_MARGIN,
+    PPTX_SMALL_PT,
+    PPTX_TABLE_HEADER_IN,
+    PPTX_TABLE_ROW_IN,
+    PPTX_TITLE_PT,
+    TABLE_CELL_FILL,
+    TABLE_HEADER_FILL,
+    _apply_text_style,
+    _chart_title,
+    _clip_text,
+    _fill_cell,
+    _insight_line,
+    _safe_add_textbox,
 )
+
 
 # column_title lives in reporting.py (avoid circular import at module level)
 def _column_title(column: str) -> str:
@@ -52,6 +62,7 @@ def _column_widths(columns, total_width):
 
 def _fmt_num(value, digits: int = 2) -> str:
     import math
+
     import numpy as np
 
     if value is None or (isinstance(value, float) and np.isnan(value)):
@@ -71,8 +82,6 @@ def _fmt_num(value, digits: int = 2) -> str:
 
 
 def _fmt_cell(value, column: str = "") -> str:
-    import math
-    import numpy as np
     import pandas as pd
 
     if hasattr(value, 'strftime') and hasattr(value, 'year') and hasattr(value, 'month') and hasattr(value, 'day'):
@@ -103,19 +112,19 @@ class DeckBuilder:
         self.presentation_cfg = ctx.presentation_cfg
         self.branding = ctx.branding
         self.chart_specs = ctx.chart_specs or {}
-        self.font_family = None
+        self.font_family: str | None = None
 
-    def build(self, path: Path) -> Presentation:
+    def build(self, path: Path):
         """Собрать презентацию, сохранить в ``path`` и вернуть объект Presentation."""
         template_path = self.ctx.template_path
         if template_path:
-            template_path = Path(template_path)
-            if not template_path.exists():
-                raise ValueError(f"Шаблон PPTX не найден: {template_path}")
-            prs = Presentation(str(template_path))
+            template_path_obj = Path(template_path)
+            if not template_path_obj.exists():
+                raise ValueError(f"Шаблон PPTX не найден: {template_path_obj}")
+            prs = _Presentation(str(template_path_obj))
             self.font_family = None  # шрифт и фон берутся из темы шаблона
         else:
-            prs = Presentation()
+            prs = _Presentation()
             prs.slide_width = Inches(13.333)
             prs.slide_height = Inches(7.5)
             self.font_family = "Calibri"
@@ -317,11 +326,13 @@ class DeckBuilder:
                 available_height = content_bottom - content_top - reserve
 
                 from PIL import Image as PILImage
+                iw: float
+                ih: float
                 try:
                     with PILImage.open(chart_path) as image:
                         iw, ih = image.size
                 except Exception:
-                    iw, ih = content_width, max(1.0, available_height)
+                    iw, ih = float(content_width), float(max(1.0, available_height))
                 ratio = min(content_width / iw, max(1.0, available_height) / ih)
                 image_width, image_height = iw * ratio, ih * ratio
                 left = margin + (content_width - image_width) / 2

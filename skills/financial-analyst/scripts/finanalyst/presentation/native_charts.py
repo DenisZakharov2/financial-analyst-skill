@@ -13,7 +13,7 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
-from ..presentation.quality import PPTX_FONT_FAMILY, PPTX_SMALL_PT, _clip_text, _rgb
+from ..presentation.quality import _clip_text
 
 
 def _add_kpi_cards(slide, kpis: list[dict], left: float, top: float,
@@ -142,7 +142,6 @@ def _add_native_chart(slide, spec: dict, left: float, top: float,
 
 def _split_dataframe_for_slides(frame, max_rows: int = 8, max_cols: int = 6):
     """Разбить таблицу на части, которые помещаются на слайд."""
-    import pandas as pd
 
     if frame.empty:
         return []

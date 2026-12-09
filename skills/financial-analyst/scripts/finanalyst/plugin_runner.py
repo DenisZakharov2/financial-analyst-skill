@@ -113,8 +113,9 @@ def main() -> int:
         return 1
 
     # Контекст плагина
-    from .plugins import PluginContext
     import logging
+
+    from .plugins import PluginContext
     ctx = PluginContext(
         config=payload.get("config", {}),
         params=payload.get("ctx_params", {}),

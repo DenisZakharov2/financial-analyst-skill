@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from ..models import SlideRenderSpec
-from ..quality import PPTX_BODY_PT, PPTX_SAFE_MARGIN, PPTX_SMALL_PT, PPTX_TITLE_PT, _clip_text, _safe_add_textbox
+from ..quality import (
+    PPTX_SAFE_MARGIN,
+    PPTX_SMALL_PT,
+    PPTX_TITLE_PT,
+    _safe_add_textbox,
+)
 
 
 class ChartLayout:

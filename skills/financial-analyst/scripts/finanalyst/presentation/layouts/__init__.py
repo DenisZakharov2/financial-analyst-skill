@@ -1,13 +1,13 @@
 """Макеты слайдов PPTX (категории раскладки контента)."""
 
 from .base import BaseLayout
-from .kpi import KPILayout
-from .chart import ChartLayout
-from .table import TableLayout
 from .bullets import BulletsLayout
-from .insights import InsightsLayout
-from .recommendation import RecommendationLayout
+from .chart import ChartLayout
 from .comparison import ComparisonLayout
+from .insights import InsightsLayout
+from .kpi import KPILayout
+from .recommendation import RecommendationLayout
+from .table import TableLayout
 
 __all__ = [
     "BaseLayout",

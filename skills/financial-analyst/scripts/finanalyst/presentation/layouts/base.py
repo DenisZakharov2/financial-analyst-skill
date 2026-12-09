@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from pptx.util import Inches, Pt
+from pptx.util import Inches
 
 from ..models import SlideRenderSpec
-from ..quality import PPTX_BODY_PT, PPTX_SAFE_MARGIN, PPTX_SMALL_PT, PPTX_TITLE_PT, _rgb, _safe_add_textbox
+from ..quality import PPTX_BODY_PT, PPTX_SAFE_MARGIN, PPTX_SMALL_PT, PPTX_TITLE_PT, _safe_add_textbox
 
 
 class BaseLayout:
     """Базовый макет: заголовок + опциональный контент + футер."""
 
     def render(self, slide, spec: SlideRenderSpec, ctx) -> None:
-        from pptx.enum.text import PP_ALIGN
 
         slide_width = (ctx.prs.slide_width or Inches(13.333)) / 914400
         slide_height = (ctx.prs.slide_height or Inches(7.5)) / 914400

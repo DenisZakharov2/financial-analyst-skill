@@ -8,12 +8,9 @@ references/presentation-quality.md: не более трёх размеров и
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from pptx.dml.color import RGBColor
-from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
-
 
 # Жёсткие лимиты из references/presentation-quality.md
 PPTX_TITLE_PT = 28
@@ -110,7 +107,7 @@ def check_font_limits(sizes: set[int], colors: set[str | None]) -> list[str]:
     if None in colors:
         issues.append("параграф без цвета текста")
     if len(colors) > 3:
-        issues.append(f"слишком много цветов текста: {sorted(colors)}")
+        issues.append(f"слишком много цветов текста: {sorted(c for c in colors if c is not None)}")
     return issues
 
 

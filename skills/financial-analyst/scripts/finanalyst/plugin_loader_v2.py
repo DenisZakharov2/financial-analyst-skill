@@ -165,7 +165,6 @@ def run_plugin_subprocess(
             }, f, ensure_ascii=False, default=str)
 
         # Определяем точку входа
-        entry = manifest["entry_point"]
         # Запускаем через plugin_runner (изолированный раннер v2)
         cmd = [
             sys.executable, "-m", "finanalyst.plugin_runner",
@@ -180,9 +179,9 @@ def run_plugin_subprocess(
         if sys.platform.startswith("linux"):
             def limit_resources() -> None:
                 import resource
-                mem_bytes = memory_mb * 1024 * 1024
+                mem_bytes = int(memory_mb * 1024 * 1024)
                 resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
-                resource.setrlimit(resource.RLIMIT_CPU, (timeout_sec + 5, timeout_sec + 5))
+                resource.setrlimit(resource.RLIMIT_CPU, (int(timeout_sec + 5), int(timeout_sec + 5)))
             preexec = limit_resources
 
         # Запускаем
