@@ -7,6 +7,16 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.4.2 — 2026-12-09 (исправления по замечаниям аудита 3.4.1)
+
+Версия 3.4.1 отдельным релизом не публиковалась; 3.4.2 включает её изменения и правки по итогам независимого аудита (`CodereviewFA/concrete-fixes-3.4.1`).
+
+- CHANGELOG (3.4.1): исправлена неточность о размере `reporting.py` — фактически 1086 строк (с 1553), вся PPTX-логика в пакете `presentation/`.
+- `SKILL.md`: описаны `--draft-deck` и `--score-deck`, подкоманда `explain`, схема `deck-plan-2.1.json`, каталог `metric-explain.json`, пакет `presentation/` и файл `explain.py`; указано, что `explain` и `--draft-deck` завершаются с кодом 0.
+- `references/presentation-narrative.md`: раздел «Авточерновик плана» (`--draft-deck` → доработка → `--deck-plan`).
+- `references/plugins.md`: по умолчанию безопасный загрузчик v2; v1 — только с `--allow-untrusted-plugins`.
+- Тесты: `test_draft_deck.py`, `test_explain_command.py`, приём версии 2.1 в `test_deck_plan.py`. Полный прогон: 557 passed, 8 skipped (PostgreSQL).
+
 ## 3.4.1 — 2026-12-09 (улучшения по код-ревью)
 
 ### 01. Рефакторинг reporting.py + пакет presentation/
