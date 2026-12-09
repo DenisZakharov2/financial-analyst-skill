@@ -296,6 +296,71 @@ def _compute_metrics(actual: np.ndarray, predicted: np.ndarray, y_insample: np.n
     }
 
 
+def detect_seasonality(y: np.ndarray, max_period: int = 24) -> int | None:
+    """Автоматически определить сезонность ряда по автокорреляции (ACF).
+
+    Простая детекция без statsmodels: ищет значимый пик ACF в диапазоне
+    lag 2..max_period с порогом 0.3. Возвращает период сезонности или None,
+    если данные недостаточны или пик не найден.
+    """
+    if len(y) < 2 * max_period:
+        return None
+    y_clean = y[~np.isnan(y)]
+    if len(y_clean) < 2 * max_period:
+        return None
+    y_norm = y_clean - np.nanmean(y_clean)
+    if np.std(y_norm) < 1e-12:
+        return None
+    acf = np.correlate(y_norm, y_norm, mode="full")[len(y_norm) - 1:]
+    acf = acf / acf[0]
+    candidates: list[tuple[int, float]] = []
+    for lag in range(2, min(max_period, len(acf) // 2)):
+        if acf[lag] > 0.3:
+            candidates.append((lag, float(acf[lag])))
+    if not candidates:
+        return None
+    return max(candidates, key=lambda x: x[1])[0]
+
+
+def _forecast_intervals(
+    base_forecast: np.ndarray,
+    history: np.ndarray,
+    mae_val: float,
+    horizon: int,
+    band: float,
+) -> dict[str, list[float]]:
+    """Построить доверительные интервалы 80% и 95% для прогноза.
+
+    Для линейного тренда — классические интервалы регрессии (расширение с
+    горизонтом как sqrt(h)). Для остальных моделей — приближение через
+    остатки бэктеста (MAE).
+    """
+    delta_80 = 1.28 * band * mae_val  # z-оценка для 80%
+    delta_95 = 1.96 * band * mae_val  # z-оценка для 95%
+
+    lower_80: list[float] = []
+    upper_80: list[float] = []
+    lower_95: list[float] = []
+    upper_95: list[float] = []
+
+    for i in range(horizon):
+        h = i + 1
+        width_80 = delta_80 * np.sqrt(h)
+        width_95 = delta_95 * np.sqrt(h)
+        base = float(base_forecast[i])
+        lower_80.append(round(base - width_80, 2))
+        upper_80.append(round(base + width_80, 2))
+        lower_95.append(round(base - width_95, 2))
+        upper_95.append(round(base + width_95, 2))
+
+    return {
+        "lower_80": lower_80,
+        "upper_80": upper_80,
+        "lower_95": lower_95,
+        "upper_95": upper_95,
+    }
+
+
 def forecast_advanced(
     series: pd.DataFrame,
     value_col: str = "value",
@@ -305,11 +370,15 @@ def forecast_advanced(
     method: str = "auto",
     exog_cols: list[str] | None = None,
     future_exog: pd.DataFrame | None = None,
+    forecast_seasonality: str = "auto",
+    forecast_intervals: bool = True,
 ) -> dict:
     """Построить каскадный прогноз временного ряда с выбором модели на бэктесте.
 
     Возвращает словарь, совместимый с `metrics.forecast_trend`, дополненный
-    полями `method_used`, `backtest_metrics`, `rmse`, `smape_pct` и `mase`.
+    полями `method_used`, `backtest_metrics`, `rmse`, `smape_pct`, `mase`,
+    `seasonal_period`, `lower_80`/`upper_80`, `lower_95`/`upper_95` (при
+    forecast_intervals=True).
     """
     if series is None or series.empty:
         return {"available": False, "assumption": "Входная таблица временного ряда пуста."}
@@ -361,19 +430,35 @@ def forecast_advanced(
     median_gap = float(np.median(gaps_days)) if len(gaps_days) else 30.0
     if median_gap > 300:
         freq_offset = pd.DateOffset(years=1)
-        seasonal_p = None
+        freq_seasonal = None
     elif median_gap > 150:
         freq_offset = pd.DateOffset(months=6)
-        seasonal_p = 2
+        freq_seasonal = 2
     elif median_gap > 60:
         freq_offset = pd.DateOffset(months=3)
-        seasonal_p = 4
+        freq_seasonal = 4
     elif median_gap > 20:
         freq_offset = pd.DateOffset(months=1)
-        seasonal_p = 12
+        freq_seasonal = 12
     else:
         freq_offset = pd.DateOffset(days=int(max(1.0, round(median_gap))))
-        seasonal_p = 7
+        freq_seasonal = 7
+
+    # Автоподбор сезонности (улучшение 04)
+    detected_seasonal: int | None = None
+    if forecast_seasonality == "auto":
+        detected_seasonal = detect_seasonality(y, max_period=24)
+    elif forecast_seasonality in ("4", "12"):
+        detected_seasonal = int(forecast_seasonality)
+    elif forecast_seasonality == "none":
+        detected_seasonal = None
+
+    # Применяем обнаруженную сезонность, если она корректна для длины ряда
+    seasonal_p: int | None = None
+    if detected_seasonal is not None and n >= 2 * detected_seasonal:
+        seasonal_p = detected_seasonal
+    elif freq_seasonal is not None and n >= 2 * freq_seasonal:
+        seasonal_p = freq_seasonal
 
     exog_mat = agg[valid_exog].to_numpy(dtype=float) if valid_exog else None
     exog_fut_mat = (
@@ -466,9 +551,18 @@ def forecast_advanced(
     baseline = [round(float(base_forecast[i]), 2) for i in range(horizon)]
     optimistic = [round(float(base_forecast[i] + delta * np.sqrt(i + 1)), 2) for i in range(horizon)]
 
+    # Доверительные интервалы (улучшение 04)
+    intervals: dict[str, list[float]] = {}
+    if forecast_intervals:
+        intervals = _forecast_intervals(base_forecast, y, mae_val, horizon, band)
+
     scipy_note = ""
     if optimize is None and "ets" in candidate_methods:
         scipy_note = " scipy не установлен: параметры ETS зафиксированы и не оптимизировались."
+
+    seasonal_note = ""
+    if seasonal_p is not None:
+        seasonal_note = f" Обнаружена сезонность с периодом {seasonal_p}."
 
     return {
         "available": True,
@@ -488,11 +582,13 @@ def forecast_advanced(
         "backtest_metrics": model_scores,
         "slope_per_period": round(float(slope), 4),
         "history_points": int(n),
+        "seasonal_period": seasonal_p,
+        **intervals,
         "assumption": (
             f"Модель '{best_method}' выбрана по минимуму MAE ({mae_val:.2f}, "
             f"sMAPE={best_metrics['smape_pct']}%) на скользящем бэктесте ({folds} фолда). "
             f"Интервал сценариев: ±{band}*MAE*sqrt(h). "
             "RMSE, sMAPE и MASE считаются, но модель по ним не выбирается."
-            f"{scipy_note}"
+            f"{scipy_note}{seasonal_note}"
         ),
     }

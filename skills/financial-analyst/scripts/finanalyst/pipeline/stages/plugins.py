@@ -15,6 +15,10 @@ from ...plugin_loader import (
     load_plugin,
     run_plugin_with_timeout,
 )
+from ...plugin_loader_v2 import (
+    discover_plugins_v2,
+    load_plugin_v2,
+)
 from ...plugins import PluginContext, clear_registry
 from ...policy.sql_write_guard import SqlWriteBlocked, SqlWriteGuard
 from ..pipeline import _Pipeline
@@ -42,7 +46,131 @@ def _stage_plugins(p: _Pipeline) -> None:
     # Очищаем реестр перед загрузкой (на случай повторных запусков в тестах)
     clear_registry()
 
-    # Обнаруживаем файлы плагинов
+    # Режим загрузки плагинов
+    plugins_v2_only = bool(getattr(p.args, "plugins_v2_only", True))
+    allow_untrusted = bool(getattr(p.args, "allow_untrusted_plugins", False))
+    plugin_timeout = int(getattr(p.args, "plugin_timeout", 30))
+    plugin_memory_mb = int(getattr(p.args, "plugin_memory_mb", 512))
+
+    if not plugins_v2_only and not allow_untrusted:
+        # Явно запрошен v1 без v2-only — это запрещенная комбинация
+        p.warnings.append(
+            "Плагины: одновременное использование v1 и v2 без явного флага "
+            "--allow-untrusted-plugins запрещено. Используется v2."
+        )
+        plugins_v2_only = True
+
+    if plugins_v2_only:
+        # Обнаруживаем плагины v2 (с манифестом plugin.json/yaml)
+        plugin_dirs = [Path(d) for d in directories]
+        plugin_dirs_found = discover_plugins_v2(plugin_dirs)
+
+        if not plugin_dirs_found:
+            p.notes.append(
+                f"Плагины v2: манифесты не найдены в директориях "
+                f"{[str(d) for d in plugin_dirs]}"
+            )
+            return
+
+        p.notes.append(f"Плагины v2: обнаружено манифестов: {len(plugin_dirs_found)}")
+
+        # Создаём контекст для плагинов
+        plugin_logger = logging.getLogger("finanalyst.plugins")
+        cancel_token = threading.Event()
+        ctx = PluginContext(
+            config=p.config,
+            params=plugins_config.get("params", {}),
+            logger=plugin_logger,
+            cancel_token=cancel_token,
+        )
+
+        # Загружаем и выполняем каждый плагин v2
+        for plugin_dir in plugin_dirs_found:
+            meta = load_plugin_v2(
+                plugin_dir, p.tables, ctx,
+                timeout_sec=plugin_timeout,
+                memory_mb=plugin_memory_mb,
+            )
+            if meta is None:
+                p.warnings.append(f"Плагин {plugin_dir.name}: не загружен v2 (см. логи)")
+                continue
+
+            plugin_name = meta["name"]
+            p.notes.append(
+                f"Плагин v2: загружен {plugin_name} v{meta['version']} "
+                f"(API {meta['api_version']})"
+            )
+
+            for metric in meta["metrics"]:
+                metric_name = metric["name"]
+                compute_fn = metric["compute"]
+
+                # Проверка обязательных таблиц
+                missing_tables = check_required_tables(p.tables, metric["required_tables"])
+                if missing_tables:
+                    p.warnings.append(
+                        f"Плагин {plugin_name}, метрика {metric_name}: "
+                        f"отсутствуют таблицы {missing_tables}"
+                    )
+                    continue
+
+                # Проверка обязательных колонок
+                missing_cols = check_required_columns(p.tables, metric["required_columns"])
+                if missing_cols:
+                    p.warnings.append(
+                        f"Плагин {plugin_name}, метрика {metric_name}: "
+                        f"{', '.join(missing_cols)}"
+                    )
+                    continue
+
+                # Выполняем compute с таймаутом
+                try:
+                    result = run_plugin_with_timeout(compute_fn, p.tables, ctx, plugin_timeout)
+
+                    if isinstance(result, dict):
+                        result_df = pd.DataFrame(result)
+                    elif isinstance(result, pd.DataFrame):
+                        result_df = result
+                    else:
+                        p.warnings.append(
+                            f"Плагин {plugin_name}, метрика {metric_name}: "
+                            f"неожиданный тип результата {type(result)}"
+                        )
+                        continue
+
+                    section_name = f"Плагины v2: {metric['display_name']}"
+                    assumption = metric.get("description", "")
+                    p.sections.append((section_name, result_df, assumption))
+
+                    if "plugins" not in p.metrics_payload["sections"]:
+                        p.metrics_payload["sections"]["plugins"] = {}
+                    p.metrics_payload["sections"]["plugins"][metric_name] = {
+                        "display_name": metric["display_name"],
+                        "description": metric["description"],
+                        "rows": records(result_df),
+                        "output_schema": metric["output_schema"],
+                    }
+
+                    p.notes.append(
+                        f"Плагин v2 {plugin_name}.{metric_name}: выполнен успешно, "
+                        f"строк: {len(result_df)}"
+                    )
+
+                except PluginTimeoutError:
+                    p.warnings.append(
+                        f"Плагин {plugin_name}, метрика {metric_name}: "
+                        f"превышен таймаут {plugin_timeout}с"
+                    )
+                except Exception as e:
+                    p.warnings.append(
+                        f"Плагин {plugin_name}, метрика {metric_name}: "
+                        f"ошибка выполнения: {e}"
+                    )
+                    plugin_logger.exception("Plugin v2 %s metric %s failed", plugin_name, metric_name)
+
+        return
+
+    # --- V1 путь (только при --allow-untrusted-plugins) ---
     plugin_dirs = [Path(d) for d in directories]
     plugin_files = discover_plugins(plugin_dirs)
 
@@ -50,7 +178,7 @@ def _stage_plugins(p: _Pipeline) -> None:
         p.notes.append(f"Плагины: файлы не найдены в директориях {[str(d) for d in plugin_dirs]}")
         return
 
-    p.notes.append(f"Плагины: обнаружено файлов: {len(plugin_files)}")
+    p.notes.append(f"Плагины v1: обнаружено файлов: {len(plugin_files)}")
 
     # Таймаут выполнения плагина
     timeout_sec = plugins_config.get("timeout_sec", 30)
@@ -81,9 +209,9 @@ def _stage_plugins(p: _Pipeline) -> None:
         )
         return
 
-    # Загружаем и выполняем каждый плагин
+    # Загружаем и выполняем каждый плагин v1
     for plugin_file in plugin_files:
-        meta = load_plugin(plugin_file, allow_untrusted=getattr(p.args, "allow_untrusted_plugins", False))
+        meta = load_plugin(plugin_file, allow_untrusted=allow_untrusted)
         if meta is None:
             p.warnings.append(f"Плагин {plugin_file.name}: не загружен (см. логи)")
             continue

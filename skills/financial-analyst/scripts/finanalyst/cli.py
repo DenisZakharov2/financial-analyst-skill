@@ -58,6 +58,7 @@ from .pipeline.utils import (
     _init_metrics_payload,
     json_ready,
 )
+from .presentation.draft import draft_deck_plan, score_deck_plan
 from .registry import MetricResult
 from .units import assert_consistent, format_value
 from .visuals import (
@@ -127,6 +128,13 @@ def build_parser() -> argparse.ArgumentParser:
                         default="legacy",
                         help="Модель прогноза: legacy — линейный тренд (по умолчанию), auto — выбор "
                              "модели на бэктесте, linear/ets/arx/sarimax — фиксированная модель")
+    parser.add_argument("--forecast-intervals", action="store_true", default=True,
+                        help="Считать доверительные интервалы 80%%/95%% (по умолчанию включено)")
+    parser.add_argument("--no-forecast-intervals", action="store_false", dest="forecast_intervals",
+                        help="Отключить доверительные интервалы")
+    parser.add_argument("--forecast-seasonality", choices=["auto", "none", "4", "12"],
+                        default="auto",
+                        help="Сезонность: auto — автоподбор, none — без сезонности, 4/12 — фиксированный период")
     parser.add_argument("--ab-test", action="store_true",
                         help="Оценить A/B-тест: SRM, тест Уэлча, CUPED, линеаризация ratio-метрик")
     parser.add_argument("--ab-metric", default="value",
@@ -174,8 +182,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Размер чанка для стримингового чтения CSV (None = полная загрузка). Включает streaming-режим для больших выгрузок.")
     parser.add_argument("--plugins-dir", type=Path, action="append", default=None, metavar="PATH",
                         help="Каталог с пользовательскими плагинами метрик (можно указать несколько раз)")
+    parser.add_argument("--plugins-v2-only", action="store_true", default=True,
+                        help="Использовать только безопасный загрузчик v2 (по умолчанию)")
+    parser.add_argument("--no-plugins-v2-only", action="store_false", dest="plugins_v2_only",
+                        help="Разрешить загрузку плагинов v1 (в processus, небезопасно)")
     parser.add_argument("--allow-untrusted-plugins", action="store_true",
-                        help="Разрешить загрузку плагинов без предупреждения о безопасности (небезопасно)")
+                        help="Разрешить in-process загрузку v1 (ОПАСНО)")
+    parser.add_argument("--plugin-timeout", type=int, default=30, metavar="SEC",
+                        help="Таймаут выполнения плагина в секундах (по умолчанию 30)")
+    parser.add_argument("--plugin-memory-mb", type=int, default=512, metavar="MB",
+                        help="Лимит памяти для плагина v2 в МБ (по умолчанию 512)")
     parser.add_argument("--scenario", type=Path, default=None, metavar="PATH",
                         help="YAML файл со сценариями для what-if анализа")
     parser.add_argument("--scenario-list", choices=["standard", "all"], default=None,
@@ -321,6 +337,15 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Первичный цвет бренда (#RRGGBB)")
     parser.add_argument("--quiet", action="store_true")
 
+    # --- Auto-draft deck plan + quality score (улучшение 02) ---
+    draft_group = parser.add_argument_group("Авточерновик колоды")
+    draft_group.add_argument("--draft-deck", action="store_true",
+                             help="Сгенерировать черновик deck-plan.json и выйти (код 0)")
+    draft_group.add_argument("--score-deck", type=Path, metavar="PATH",
+                             help="Оценить существующий deck-plan.json и вывести JSON со quality score")
+    draft_group.add_argument("--draft-mode", choices=["executive", "keynote", "balanced", "board"],
+                             default="balanced", help="Режим авточерновика колоды (по умолчанию balanced)")
+
     # Pipeline v2 flag (Sprint 5) — скрыт в 2.3.1 (G)
     parser.add_argument("--use-pipeline-v2", action="store_true",
                         help=argparse.SUPPRESS)
@@ -351,8 +376,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     # --- explain: напечатать контракт метрики из реестра ---
     explain_p = sub.add_parser("explain", help="Печать контракта метрики из реестра")
-    explain_p.add_argument("--metric", required=True, help="Имя метрики (par_30, cac, ...)")
+    explain_p.add_argument("--metric", default=None, help="Имя метрики (par_30, cac, ...)")
     explain_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
+    explain_p.add_argument("--data-dir", type=Path, help="Каталог с данными для подстановки текущих значений")
+    explain_p.add_argument("--out", type=Path, help="Каталог с metrics.json для подстановки текущих значений")
+    explain_p.add_argument("--list", action="store_true", help="Список всех метрик из каталога explain")
 
     # --- validate: проверить каталог метрик и напечатать quality JSON ---
     validate_p = sub.add_parser("validate", help="Проверить каталог метрик и напечатать quality JSON")
@@ -644,48 +672,39 @@ def cmd_query(args: argparse.Namespace) -> int:
 
 def cmd_explain(args: argparse.Namespace) -> int:
     """Напечатать контракт метрики из реестра (не считая по данным)."""
-    entry = registry.get(args.metric)
-    if entry is None:
-        # Пробуем нормализовать имя
-        normalized = args.metric.lower().replace("_", "").replace("-", "")
-        for mid in registry.list():
-            if mid.lower().replace("_", "").replace("-", "") == normalized:
-                entry = registry.get(mid)
-                break
-    if entry is None:
-        print(f"Метрика не найдена в реестре: {args.metric}", file=sys.stderr)
-        print(f"Зарегистрировано: {', '.join(registry.list())}", file=sys.stderr)
+    from .explain import explain_metric, explain_metric_json, list_metrics
+
+    if getattr(args, "list", False):
+        metrics_list = list_metrics()
+        if args.json:
+            print(json.dumps({"metrics": metrics_list}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Доступно метрик: {len(metrics_list)}")
+            for m in metrics_list:
+                print(f"  - {m}")
+        return 0
+
+    if not args.metric:
+        print("--metric обязателен (или используйте --list для списка метрик)", file=sys.stderr)
         return 2
 
-    func, contract = entry
-    payload = {
-        "metric_id": contract.metric_id,
-        "formula": contract.formula,
-        "unit": contract.unit,
-        "scale": contract.scale,
-        "source_tables": contract.source_tables,
-        "source_columns": contract.source_columns,
-        "grain": contract.grain,
-        "contract_link": contract.contract_link,
-        "description": contract.description,
-    }
-    if contract.currency is not None:
-        payload["currency"] = contract.currency
+    metrics_data = None
+    if getattr(args, "out", None):
+        metrics_path = Path(args.out) / "metrics.json"
+        if metrics_path.exists():
+            metrics_data = json.loads(metrics_path.read_text(encoding="utf-8"))
+    elif getattr(args, "data_dir", None):
+        # Пробуем найти metrics.json в data_dir или родительском
+        for candidate in [Path(args.data_dir) / "metrics.json", Path(args.data_dir).parent / "metrics.json"]:
+            if candidate.exists():
+                metrics_data = json.loads(candidate.read_text(encoding="utf-8"))
+                break
 
     if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        result = explain_metric_json(args.metric, metrics_data)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        print(f"Метрика: {contract.metric_id}")
-        print(f"  Формула: {contract.formula or '—'}")
-        print(f"  Единица: {contract.unit}")
-        print(f"  Scale: {contract.scale}")
-        if contract.currency:
-            print(f"  Валюта: {contract.currency}")
-        print(f"  Исходные таблицы: {', '.join(contract.source_tables) or '—'}")
-        print(f"  Исходные колонки: {', '.join(contract.source_columns) or '—'}")
-        print(f"  Зерно: {contract.grain}")
-        print(f"  Описание: {contract.description or '—'}")
-        print(f"  Ссылка на контракт: {contract.contract_link or '—'}")
+        print(explain_metric(args.metric, metrics_data))
     return 0
 
 
@@ -732,6 +751,133 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 0 if quality["valid"] else 2
 
 
+def cmd_draft_deck(args: argparse.Namespace) -> int:
+    """Сгенерировать черновик deck-plan.json и выйти (код 0).
+
+    Запускает пайплайн до metrics.json, затем строит ReportData из секций
+    и insights, вызывает draft_deck_plan и сохраняет deck-plan-draft.json
+    в out_dir. Выводит quality score.
+    """
+    import json
+
+    from .reporting import ReportData
+
+    data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, config = _prepare_dirs(args)
+
+    # Профиль домена
+    profile_key = config.profile or "generic"
+    if profile_key != "generic":
+        pack_module = f"finanalyst.packs.{profile_key.replace('-', '_')}"
+        try:
+            importlib.import_module(pack_module)
+        except ImportError as exc:
+            print(f"Профиль {profile_key!r} не найден: {exc}", file=sys.stderr)
+            return 2
+
+    audit = get_audit(out_dir)
+    audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir),
+              pipeline_version="v1")
+
+    p = _Pipeline(args=args, data_dir=data_dir, out_dir=out_dir,
+                  charts_dir=charts_dir, formats=formats, config=config, chunksize=chunksize,
+                  chart_formats=chart_formats)
+    from .visuals import apply_visuals_config
+    apply_visuals_config(p)
+    _stage_load(p)
+    _stage_currency(p)
+    if getattr(p, "currency_blocked", False) and bool(getattr(config, "strict", False)):
+        audit.log("run_end", status="blocked")
+        audit.close()
+        return 2
+    _stage_ab_test(p)
+    _stage_quality(p)
+    assert p.quality is not None
+    p.warnings = list(p.quality.warnings)
+    _init_metrics_payload(p)
+    _stage_plugins(p)
+    _stage_scenario(p)
+    _stage_portfolio(p)
+    _stage_funnel(p)
+    _stage_ab_report(p)
+    _stage_segmentation(p)
+    _stage_cohort(p)
+    _stage_finance(p)
+    _stage_macro(p)
+    _stage_macro_tables(p)
+    _stage_comparison(p)
+    _stage_migration(p)
+    _stage_vintage(p)
+    _stage_credit_risk(p)
+    _stage_memory_efficient(p)
+    _stage_insurance(p)
+    _stage_pension(p)
+    _stage_metrics(p)
+    _stage_regulatory(p)
+    _stage_bi_export(p)
+
+    audit.log("run_end", status="ok")
+    audit.close()
+
+    # Читаем metrics.json и строим ReportData для черновика колоды
+    metrics_path = out_dir / "metrics.json"
+    if not metrics_path.exists():
+        print("metrics.json не создан — нечего черновить", file=sys.stderr)
+        return 2
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+
+    sections = []
+    for name, section in (metrics.get("sections") or {}).items():
+        if isinstance(section, dict) and "rows" in section:
+            import pandas as pd
+            df = pd.DataFrame(section["rows"])
+            sections.append((name, df, section.get("description", "")))
+        elif isinstance(section, list):
+            import pandas as pd
+            df = pd.DataFrame(section)
+            sections.append((name, df, ""))
+
+    report = ReportData(
+        title=metrics.get("meta", {}).get("title") or args.title or "Финансовый аналитический отчёт",
+        subtitle=metrics.get("meta", {}).get("subtitle", ""),
+        headline=metrics.get("headline", []),
+        assumptions=metrics.get("meta", {}).get("assumptions", []),
+        notes=metrics.get("meta", {}).get("notes", []),
+        warnings=metrics.get("warnings", []),
+        sections=sections,
+        quality=None,
+        charts={},
+        meta=metrics.get("meta", {}),
+        insights=metrics.get("insights", []),
+    )
+
+    plan = draft_deck_plan(report, mode=args.draft_mode, max_slides=None)
+    draft_path = out_dir / "deck-plan-draft.json"
+    draft_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    score = plan["quality_score"]
+    print(f"Черновик колоды сохранён: {draft_path}")
+    print(f"Quality score: {score}/100 (оценка: {_grade(score)})")
+    return 0
+
+
+def cmd_score_deck(args: argparse.Namespace) -> int:
+    """Оценить существующий deck-plan.json и вывести JSON со quality score."""
+    import json
+
+    plan_path = Path(args.score_deck)
+    if not plan_path.exists():
+        print(f"Файл плана не найден: {plan_path}", file=sys.stderr)
+        return 2
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    result = score_deck_plan(plan)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _grade(score: int) -> str:
+    return "A" if score >= 85 else "B" if score >= 70 else "C" if score >= 50 else "D"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if getattr(args, "command", None) == "query":
@@ -740,6 +886,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_explain(args)
     if getattr(args, "command", None) == "validate":
         return cmd_validate(args)
+    if getattr(args, "draft_deck", False):
+        return cmd_draft_deck(args)
+    if getattr(args, "score_deck", None):
+        return cmd_score_deck(args)
     try:
         return run(args)
     except (DataLoadError, MetricError, ValueError) as exc:

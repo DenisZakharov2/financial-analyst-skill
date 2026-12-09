@@ -387,7 +387,8 @@ concentration = register_plugin(name="integ_plugin", version="1.0.0", api_versio
         sections: list = field(default_factory=list)
         metrics_payload: dict = field(default_factory=lambda: {"sections": {}})
 
-    args = Namespace(quiet=True)
+    args = Namespace(quiet=True, plugins_v2_only=False, allow_untrusted_plugins=True,
+                     plugin_timeout=30, plugin_memory_mb=512)
     p = MockPipeline(args=args, config=config, tables=sample_tables)
 
     # Вызываем этап плагинов
@@ -395,7 +396,7 @@ concentration = register_plugin(name="integ_plugin", version="1.0.0", api_versio
 
     # Проверяем результаты
     assert len(p.notes) > 0
-    assert any("Плагины: обнаружено файлов" in n for n in p.notes)
+    assert any("Плагины v1: обнаружено файлов" in n for n in p.notes)
     assert any("integ_plugin" in n for n in p.notes)
     assert len(p.sections) == 1
     assert p.sections[0][0] == "Плагины: Concentration"
@@ -448,7 +449,8 @@ need_missing = register_plugin(name="bad_plugin", version="1.0.0", api_version="
         sections: list = field(default_factory=list)
         metrics_payload: dict = field(default_factory=lambda: {"sections": {}})
 
-    args = Namespace(quiet=True)
+    args = Namespace(quiet=True, plugins_v2_only=False, allow_untrusted_plugins=True,
+                     plugin_timeout=30, plugin_memory_mb=512)
     p = MockPipeline(args=args, config=config, tables=sample_tables)
 
     _stage_plugins(p)
@@ -478,7 +480,8 @@ def test_plugin_disabled_by_config(sample_tables):
         sections: list = field(default_factory=list)
         metrics_payload: dict = field(default_factory=lambda: {"sections": {}})
 
-    args = Namespace(quiet=True)
+    args = Namespace(quiet=True, plugins_v2_only=False, allow_untrusted_plugins=True,
+                     plugin_timeout=30, plugin_memory_mb=512)
     p = MockPipeline(args=args, config=config, tables=sample_tables)
 
     _stage_plugins(p)
@@ -508,7 +511,8 @@ def test_plugin_no_directories(sample_tables):
         sections: list = field(default_factory=list)
         metrics_payload: dict = field(default_factory=lambda: {"sections": {}})
 
-    args = Namespace(quiet=True)
+    args = Namespace(quiet=True, plugins_v2_only=False, allow_untrusted_plugins=True,
+                     plugin_timeout=30, plugin_memory_mb=512)
     p = MockPipeline(args=args, config=config, tables=sample_tables)
 
     _stage_plugins(p)

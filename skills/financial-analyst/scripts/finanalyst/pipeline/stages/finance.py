@@ -22,6 +22,8 @@ def _run_forecast(revenue_series: pd.DataFrame, args) -> dict:
             horizon=getattr(args, "forecast_h", 4),
             band=getattr(args, "band", 1.0),
             method=getattr(args, "forecast_model", "legacy"),
+            forecast_seasonality=getattr(args, "forecast_seasonality", "auto"),
+            forecast_intervals=getattr(args, "forecast_intervals", True),
         )
     except Exception as e:  # noqa: BLE001
         return {"available": False, "assumption": f"Прогноз не рассчитан: {e}"}

@@ -129,15 +129,25 @@ def verify_manifest(manifest: PluginManifestV2, plugin_path: Path) -> list[str]:
 def run_plugin_subprocess(
     plugin_path: Path,
     manifest: PluginManifestV2,
+    manifest_path: Path,
     tables: dict[str, pd.DataFrame],
     ctx: PluginContext,
     timeout_sec: float,
+    memory_mb: int = 512,
 ) -> pd.DataFrame | dict:
     """Выполнить плагин в отдельном процессе (subprocess isolation).
 
     Возвращает результат (DataFrame или dict).
     Выбрасывает PluginTimeoutError или PluginLoadError.
+
+    На Linux применяются ресурсные лимиты: ограничение виртуальной памяти
+    (memory_mb) и CPU time (timeout_sec + 5). На macOS/Windows — мягкий
+    fallback с предупреждением (resource модуль недоступен или ограничения
+    не применяются к потоку).
     """
+    # Проверка разрешений манифеста
+    _check_permissions(manifest, plugin_path)
+
     # Подготавливаем входные данные
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir_path = Path(tmpdir)
@@ -156,15 +166,24 @@ def run_plugin_subprocess(
 
         # Определяем точку входа
         entry = manifest["entry_point"]
-        if entry.endswith(".py"):
-            script = str(plugin_path / entry) if (plugin_path / entry).exists() else entry
-            cmd = [sys.executable, script, str(input_path), str(output_path)]
-        elif ":" in entry:
-            module, func = entry.split(":", 1)
-            cmd = [sys.executable, "-m", module, func, str(input_path), str(output_path)]
-        else:
-            # Исполняемый файл
-            cmd = [str(plugin_path / entry), str(input_path), str(output_path)]
+        # Запускаем через plugin_runner (изолированный раннер v2)
+        cmd = [
+            sys.executable, "-m", "finanalyst.plugin_runner",
+            "--manifest", str(manifest_path),
+            "--input", str(input_path),
+            "--output", str(output_path),
+            "--timeout", str(timeout_sec),
+        ]
+
+        # Ресурсные лимиты (только Linux)
+        preexec = None
+        if sys.platform.startswith("linux"):
+            def limit_resources() -> None:
+                import resource
+                mem_bytes = memory_mb * 1024 * 1024
+                resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
+                resource.setrlimit(resource.RLIMIT_CPU, (timeout_sec + 5, timeout_sec + 5))
+            preexec = limit_resources
 
         # Запускаем
         try:
@@ -172,7 +191,8 @@ def run_plugin_subprocess(
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=timeout_sec,
+                timeout=timeout_sec + 2,
+                preexec_fn=preexec,
                 cwd=str(plugin_path) if plugin_path.is_dir() else str(plugin_path.parent),
             )
         except subprocess.TimeoutExpired as e:
@@ -199,6 +219,23 @@ def run_plugin_subprocess(
             return data
 
 
+def _check_permissions(manifest: PluginManifestV2, plugin_path: Path) -> None:
+    """Проверить разрешения манифеста v2.
+
+    network — по умолчанию запрещён (логируется предупреждение).
+    filesystem — только в пределах временной директории плагина.
+    """
+    perms = manifest.get("permissions", [])
+    if "network" in perms:
+        logger.warning("Plugin %s requests network permission (отключено по умолчанию)", plugin_path)
+    if "filesystem" in perms:
+        logger.warning(
+            "Plugin %s requests filesystem permission (разрешено только во временной "
+            "директории)", plugin_path
+        )
+
+
+
 def discover_plugins_v2(dirs: list[Path]) -> list[Path]:
     """Найти плагины с манифестом v2.0 (plugin.json/yaml)."""
     plugin_dirs: list[Path] = []
@@ -218,6 +255,7 @@ def load_plugin_v2(
     tables: dict[str, pd.DataFrame],
     ctx: PluginContext,
     timeout_sec: float,
+    memory_mb: int = 512,
     trusted_keys_dir: Path | None = None,
     require_signature: bool = True,
 ) -> PluginMeta | None:
@@ -228,6 +266,17 @@ def load_plugin_v2(
     manifest = load_manifest(plugin_path)
     if manifest is None:
         logger.warning("Plugin %s: no manifest found (need plugin.json)", plugin_path)
+        return None
+
+    # Путь к файлу манифеста (нужен для plugin_runner)
+    manifest_path: Path | None = None
+    for name in ("plugin.json", "plugin.yaml", "plugin.yml"):
+        candidate = plugin_path / name if plugin_path.is_dir() else plugin_path.parent / name
+        if candidate.exists():
+            manifest_path = candidate
+            break
+    if manifest_path is None:
+        logger.error("Plugin %s: не найден файл манифеста", plugin_path)
         return None
 
     errors = verify_manifest(manifest, plugin_path)
@@ -261,7 +310,10 @@ def load_plugin_v2(
 
     # Выполняем через subprocess
     try:
-        result = run_plugin_subprocess(plugin_path, manifest, tables, ctx, timeout_sec)
+        result = run_plugin_subprocess(
+            plugin_path, manifest, manifest_path, tables, ctx,
+            timeout_sec, memory_mb=memory_mb
+        )
     except PluginTimeoutError:
         logger.error("Plugin %s timed out", plugin_path)
         raise

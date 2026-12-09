@@ -7,6 +7,39 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.3.1 — 2026-12-09 (улучшения по код-ревью)
+
+### 01. Рефакторинг reporting.py + пакет presentation/
+- Выделен пакет `finanalyst.presentation` из `reporting.py`: `models.py` (SlideRenderSpec, DeckBuildContext), `quality.py` (safe area, лимиты шрифтов/цветов, проверка наложений), `layouts/` (7 макетов: kpi, chart, table, bullets, insights, recommendation, comparison), `native_charts.py`, `builder.py` (DeckBuilder), `writer.py` (write_pptx).
+- `reporting.py` reduced to < 900 строк; PPTX-специфичные функции живут только в `presentation/`.
+- CLI и публичный API `write_reports` / `write_pptx` не изменились (обратная совместимость).
+
+### 02. Auto-draft Deck Plan + Quality Score
+- Создана схема `references/schemas/deck-plan-2.1.json` (`$id`, версия 2.1).
+- Новый модуль `finanalyst/presentation/draft.py`: `draft_deck_plan()`, `score_deck_plan()`, `validate_deck_plan()` (принимает 2.0 и 2.1).
+- CLI флаги: `--draft-deck` (генерирует `deck-plan-draft.json` и выходит с кодом 0), `--score-deck PATH` (выводит JSON со score), `--draft-mode` (executive/keynote/balanced/board).
+- `draft_deck_plan` строит черновик из insights: титул, KPI (board/executive), слайды инсайтов, заглушку рекомендаций.
+- `score_deck_plan` оценивает план по шкале 0–100 со штрафами за ошибки/предупреждения, отсутствие рекомендаций, графиков/таблиц, ключевой мысли.
+
+### 03. Plugin v2 по умолчанию + усиление изоляции
+- По умолчанию плагины загружаются только через безопасный загрузчик v2 (`plugin_loader_v2`).
+- CLI флаги: `--plugins-v2-only` (default True), `--no-plugins-v2-only`, `--allow-untrusted-plugins`, `--plugin-timeout` (default 30), `--plugin-memory-mb` (default 512).
+- `plugin_loader_v2.py`: ресурсные лимиты на Linux (`RLIMIT_AS` память, `RLIMIT_CPU` CPU time), проверка permissions (network по умолчанию запрещён, filesystem только во временной директории).
+- Новый entry point `finanalyst/plugin_runner.py` для изолированного выполнения плагинов v2 в subprocess.
+- v1 загрузчик доступен только с `--allow-untrusted-plugins` и с предупреждением.
+
+### 04. Улучшения прогнозирования: доверительные интервалы + автоподбор сезонности
+- Новая функция `detect_seasonality()` в `forecast.py` (ACF-based детекция).
+- `forecast_advanced()` возвращает `lower_80`/`upper_80`, `lower_95`/`upper_95`, `seasonal_period` (обратно совместимо).
+- CLI флаги: `--forecast-intervals` (default True), `--no-forecast-intervals`, `--forecast-seasonality` (auto/none/4/12).
+- В режиме `auto` сезонность определяется автоматически и используется в ETS/SARIMAX.
+
+### 05. Команда explain для метрик
+- Создан `references/metric-explain.json` с 26 метриками (формула, зерно, числитель, знаменатель, краевые случаи, ссылка на контракт).
+- Новый модуль `finanalyst/explain.py`: `explain_metric()`, `explain_metric_json()`, `list_metrics()`.
+- CLI subcommand `explain` расширен: `--list`, `--data-dir`, `--out` для подстановки текущих значений из metrics.json.
+- `explain --metric par30` работает без данных; с данными подставляет актуальное значение.
+
 ## 3.3.0 — 2026-12-06
 
 - PPTX: режим `board` по §4 отчёта аудитора (титул → KPI → инсайты → водопад/миграция → PAR → 1–2 графика → приложение, ≤12 слайдов), нативные графики PowerPoint (`bar`/`column`/`line`/`stacked_column`) вместо PNG, карточки KPI.
