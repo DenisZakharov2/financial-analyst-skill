@@ -20,6 +20,6 @@ psycopg>=3.1,<4
 sqlparse>=0.3,<1
 cryptography>=42,<53
 
-# Extra input formats (optional)
-pyarrow>=15.0,<19
-odfpy>=1.4,<2
+# Extra input formats (optional) — install with: pip install .[extra-formats]
+# pyarrow>=15.0,<19
+# odfpy>=1.4,<2

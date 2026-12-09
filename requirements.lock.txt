@@ -19,5 +19,3 @@ psycopg==3.3.9
 pydantic==2.9.2
 cryptography==51.0.1
 sqlparse==0.6.1
-pyarrow==18.1.0
-odfpy==1.4.1
