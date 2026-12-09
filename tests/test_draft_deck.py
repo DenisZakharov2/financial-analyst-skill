@@ -25,3 +25,8 @@ def test_score_penalizes_missing_recommendation():
     }
     result = score_deck_plan(plan)
     assert result["score"] < 100
+
+
+def test_draft_respects_max_slides():
+    plan = draft_deck_plan(FakeReport(), mode="balanced", max_slides=2)
+    assert len(plan["slides"]) <= 2

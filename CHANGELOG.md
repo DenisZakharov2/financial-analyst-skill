@@ -7,6 +7,14 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.4.3 — 2026-12-09 (закрытие мелочей пакета улучшений)
+
+Доводка до конца пакета `CodereviewFA/improvements-package/`:
+
+- `examples/plugins/plugin_v2_sample/` — первый пример плагина v2.0 с манифестом `plugin.json` (`api_version: "2.0"`, `entry_point: "plugin:compute"`, `permissions: ["read:tables"]`), демонстрирует структуру безопасного плагина v2.
+- `tests/test_draft_deck.py`: добавлен `test_draft_respects_mode_limits` — проверка, что `max_slides` ограничивает число слайдов в черновике.
+- Полный прогон: 557 passed, 8 skipped (PostgreSQL).
+
 ## 3.4.2 — 2026-12-09 (исправления по замечаниям аудита 3.4.1)
 
 Версия 3.4.1 отдельным релизом не публиковалась; 3.4.2 включает её изменения и правки по итогам независимого аудита (`CodereviewFA/concrete-fixes-3.4.1`).

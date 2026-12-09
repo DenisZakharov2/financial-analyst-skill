@@ -1,0 +1,13 @@
+{
+  "manifest_version": "2.0",
+  "name": "total_balance_v2",
+  "version": "1.0.0",
+  "sha256": "73353c9395118501baa1638fe2c3d5cb9a1cd57631402b4fdcde44f0bf1b8d0c",
+  "entry_point": "plugin:compute",
+  "api_version": "2.0",
+  "description": "Пример плагина v2: суммарный баланс портфеля",
+  "author": "Denis Zakharov",
+  "permissions": ["read:tables"],
+  "required_tables": ["portfolio"],
+  "required_columns": {"portfolio": ["balance"]}
+}
