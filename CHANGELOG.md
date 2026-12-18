@@ -7,6 +7,14 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.5 — 2026-12-18 (MCP-тесты в CI)
+
+- `tests/test_mcp_server.py` — 14 тестов для всех 5 MCP-инструментов:
+  `tool_inspect_dataset`, `tool_explain_metric`, `tool_query_metric`,
+  `tool_run_analysis`, `tool_score_deck_plan`
+- `.github/workflows/ci.yml`: установка `.[mcp]` и отдельный шаг
+  `pytest -q tests/test_mcp_server.py` после основных тестов
+
 ## 3.5.4 — 2026-12-18 (SARIMAX: лимит кандидатов и ранняя остановка)
 
 `_fit_predict_sarimax` оптимизирован:
