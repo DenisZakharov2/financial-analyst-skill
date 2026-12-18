@@ -241,3 +241,21 @@ def _init_metrics_payload(p) -> None:
         "warnings": p.warnings,
         "sections": {},
     }
+
+
+# --- JSON-упаковщик с schema_version ---
+
+SCHEMA_VERSION = "1.0"
+
+
+def json_response(data: dict | list) -> dict:
+    """Оборачивает JSON-ответ в единую схему с schema_version.
+
+    Вызывается для всех stdout-JSON ответов CLI (--json, --explain --json,
+    --validate --json, --json-errors) и MCP-инструментов.
+    """
+    if isinstance(data, dict) and "schema_version" not in data:
+        return {"schema_version": SCHEMA_VERSION, **data}
+    if isinstance(data, dict) and "schema_version" in data:
+        return data
+    return {"schema_version": SCHEMA_VERSION, "data": data}

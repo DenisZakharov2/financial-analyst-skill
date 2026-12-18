@@ -23,6 +23,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from .pipeline.utils import SCHEMA_VERSION, json_response
+
 # LRU-кеш загруженных и нормализованных таблиц: (data_dir, fingerprint, pii_mode) -> tables
 _MAX_CACHE_ENTRIES = 8
 _DATASET_CACHE: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
@@ -72,8 +74,8 @@ def tool_inspect_dataset(data_dir: str, sample_rows: int = 500) -> dict[str, Any
 
     path = Path(data_dir)
     if not path.exists() or not path.is_dir():
-        return {"status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
-    return inspect_dataset(path, sample_rows=sample_rows)
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
+    return json_response(inspect_dataset(path, sample_rows=sample_rows))
 
 
 def tool_explain_metric(metric: str) -> dict[str, Any]:
@@ -81,8 +83,8 @@ def tool_explain_metric(metric: str) -> dict[str, Any]:
     from .explain import explain_metric_json, list_metrics
 
     if metric == "__list__":
-        return {"status": "ok", "metrics": list_metrics()}
-    return explain_metric_json(metric)
+        return {"schema_version": SCHEMA_VERSION, "status": "ok", "metrics": list_metrics()}
+    return json_response(explain_metric_json(metric))
 
 
 def tool_query_metric(
@@ -105,13 +107,15 @@ def tool_query_metric(
         result = _compute_single_metric(metric, tables)
         if result is None:
             return {
+                "schema_version": SCHEMA_VERSION,
                 "status": "error",
                 "error_code": "UNKNOWN_METRIC",
                 "message": f"Метрика {metric!r} не зарегистрирована.",
             }
-        return result
+        return json_response(result)
     except Exception as exc:  # noqa: BLE001
         return {
+            "schema_version": SCHEMA_VERSION,
             "status": "error",
             "error_code": "PII_DETECTED" if "ПДн" in str(exc) else "QUERY_ERROR",
             "message": str(exc),
@@ -155,7 +159,13 @@ def tool_run_analysis(
         summary["headline"] = data.get("headline", [])
         summary["insights"] = data.get("insights", [])
         summary["warnings"] = data.get("warnings", [])
-    return summary
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": "ok" if exit_code == 0 else "error",
+        "exit_code": exit_code,
+        "out_dir": str(out_path),
+        "artifacts": sorted(p.name for p in out_path.iterdir()) if out_path.exists() else [],
+    }
 
 
 def tool_score_deck_plan(plan_path: str) -> dict[str, Any]:
@@ -164,9 +174,9 @@ def tool_score_deck_plan(plan_path: str) -> dict[str, Any]:
 
     p = Path(plan_path)
     if not p.exists():
-        return {"status": "error", "error_code": "FILE_NOT_FOUND", "message": f"Файл не найден: {plan_path}"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "FILE_NOT_FOUND", "message": f"Файл не найден: {plan_path}"}
     plan = json.loads(p.read_text(encoding="utf-8"))
-    return score_deck_plan(plan)
+    return json_response(score_deck_plan(plan))
 
 
 def tool_run_scenario(
@@ -201,16 +211,16 @@ def tool_run_scenario(
 
     path = Path(data_dir)
     if not path.exists() or not path.is_dir():
-        return {"status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
 
     try:
         tables = load_tables(path)
     except Exception as exc:  # noqa: BLE001
-        return {"status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
 
     portfolio = tables.get("portfolio")
     if portfolio is None or portfolio.empty:
-        return {"status": "error", "error_code": "NO_PORTFOLIO", "message": "Таблица portfolio не найдена или пуста"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NO_PORTFOLIO", "message": "Таблица portfolio не найдена или пуста"}
 
     shock = MacroShockConfig(
         key_rate_change_bp=key_rate_change_bp,
@@ -220,9 +230,10 @@ def tool_run_scenario(
 
     result = stress_test_credit_risk(portfolio, macro_shock=shock)
     if not result.get("available"):
-        return {"status": "error", "error_code": "CALC_ERROR", "message": result.get("assumption", "Ошибка расчёта")}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "CALC_ERROR", "message": result.get("assumption", "Ошибка расчёта")}
 
     return {
+        "schema_version": SCHEMA_VERSION,
         "status": "ok",
         "macro_shock": result["macro_shock"],
         "base": result["base"],
@@ -266,19 +277,20 @@ def tool_explain_variance(
 
     path = Path(data_dir)
     if not path.exists() or not path.is_dir():
-        return {"status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
 
     try:
         tables = load_tables(path)
     except Exception as exc:  # noqa: BLE001
-        return {"status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
 
     finance = tables.get("finance")
     if finance is None or finance.empty:
-        return {"status": "error", "error_code": "NO_FINANCE", "message": "Таблица finance не найдена или пуста"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NO_FINANCE", "message": "Таблица finance не найдена или пуста"}
 
     if metric not in finance.columns:
         return {
+            "schema_version": SCHEMA_VERSION,
             "status": "error",
             "error_code": "UNKNOWN_METRIC",
             "message": f"Метрика '{metric}' не найдена в колонках finance: {list(finance.columns)}",
@@ -286,7 +298,7 @@ def tool_explain_variance(
 
     # Фильтруем по периодам
     if "period" not in finance.columns:
-        return {"status": "error", "error_code": "NO_PERIOD", "message": "В finance нет колонки period"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NO_PERIOD", "message": "В finance нет колонки period"}
 
     finance = finance.copy()
     finance["period"] = finance["period"].astype(str)
@@ -295,9 +307,9 @@ def tool_explain_variance(
     df_b = finance[finance["period"] == period_b]
 
     if df_a.empty:
-        return {"status": "error", "error_code": "NO_DATA_PERIOD_A", "message": f"Нет данных за период {period_a}"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NO_DATA_PERIOD_A", "message": f"Нет данных за период {period_a}"}
     if df_b.empty:
-        return {"status": "error", "error_code": "NO_DATA_PERIOD_B", "message": f"Нет данных за период {period_b}"}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NO_DATA_PERIOD_B", "message": f"Нет данных за период {period_b}"}
 
     # Агрегируем по période
     agg_a = df_a.groupby("period", dropna=False)[[metric]].sum().reset_index()
@@ -318,9 +330,10 @@ def tool_explain_variance(
         price_col="_price",
     )
     if not result.get("available"):
-        return {"status": "error", "error_code": "CALC_ERROR", "message": result.get("assumption", "Ошибка расчёта")}
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "CALC_ERROR", "message": result.get("assumption", "Ошибка расчёта")}
 
     return {
+        "schema_version": SCHEMA_VERSION,
         "status": "ok",
         "metric": metric,
         "period_a": period_a,
@@ -341,6 +354,37 @@ def tool_explain_variance(
     }
 
 
+def resource_metric_explain() -> dict[str, Any]:
+    """MCP resource: содержимое references/metric-explain.json.
+
+    Возвращает каталог метрик с формулами, зёрном, числителем/знаменателем
+    и краевыми случаями для всех метрик скилла.
+    """
+    from .explain import _catalog_path
+    path = _catalog_path()
+    if not path.exists():
+        return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NOT_FOUND", "message": f"Файл не найден: {path}"}
+    import json as _json
+    return json_response(_json.loads(path.read_text(encoding="utf-8")))
+
+
+def resource_metric_contracts() -> dict[str, Any]:
+    """MCP resource: содержимое references/metric-contracts.md.
+
+    Возвращает полное описание контрактов метрик в формате Markdown.
+    """
+    from pathlib import Path as _Path
+    # Ищем metric-contracts.md в нескольких местах
+    candidates = [
+        _Path(__file__).resolve().parents[2] / "references" / "metric-contracts.md",
+        _Path(__file__).resolve().parents[3] / "references" / "metric-contracts.md",
+    ]
+    for path in candidates:
+        if path.exists():
+            return {"schema_version": SCHEMA_VERSION, "status": "ok", "content": path.read_text(encoding="utf-8")}
+    return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "NOT_FOUND", "message": "metric-contracts.md не найден"}
+
+
 def build_mcp_server():
     """Создать экземпляр FastMCP-сервера (требуется пакет `mcp`)."""
     try:
@@ -358,6 +402,8 @@ def build_mcp_server():
     mcp.tool()(tool_run_scenario)
     mcp.tool()(tool_explain_variance)
     mcp.tool()(tool_score_deck_plan)
+    mcp.resource()(resource_metric_explain)
+    mcp.resource()(resource_metric_contracts)
     return mcp
 
 

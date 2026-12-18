@@ -15,6 +15,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .pipeline.utils import json_ready, json_response
+
 if TYPE_CHECKING:
     from .config import PipelineConfig
     from .registry import MetricResult
@@ -45,7 +47,7 @@ def _emit_error(message: str, code: int, error_code: str, as_json: bool, remedia
         }
         if remediation:
             payload["remediation"] = remediation
-        print(json.dumps(payload, ensure_ascii=False), file=sys.stderr)
+        print(json.dumps(json_response(payload), ensure_ascii=False), file=sys.stderr)
     else:
         print(message, file=sys.stderr)
     return code
@@ -640,7 +642,6 @@ def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warni
 def cmd_query(args: argparse.Namespace) -> int:
     """Точечный запрос одной метрики (для coding-агентов, P1-2)."""
     from .core import load_tables
-    from .pipeline.utils import json_ready
 
     if not args.data_dir:
         print("--data-dir обязателен для команды query", file=sys.stderr)
@@ -672,7 +673,7 @@ def cmd_query(args: argparse.Namespace) -> int:
         return 2
 
     if args.json:
-        print(json.dumps(json_ready(result), ensure_ascii=False))
+        print(json.dumps(json_response(json_ready(result)), ensure_ascii=False))
     else:
         # Текстовый вывод: metric: formatted (unit)
         unit = result.get("unit", "")
@@ -693,7 +694,7 @@ def cmd_explain(args: argparse.Namespace) -> int:
     if getattr(args, "list", False):
         metrics_list = list_metrics()
         if args.json:
-            print(json.dumps({"metrics": metrics_list}, ensure_ascii=False, indent=2))
+            print(json.dumps(json_response({"metrics": metrics_list}), ensure_ascii=False, indent=2))
         else:
             print(f"Доступно метрик: {len(metrics_list)}")
             for m in metrics_list:
@@ -718,7 +719,7 @@ def cmd_explain(args: argparse.Namespace) -> int:
 
     if args.json:
         result = explain_metric_json(args.metric, metrics_data)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(json.dumps(json_response(result), ensure_ascii=False, indent=2))
     else:
         print(explain_metric(args.metric, metrics_data))
     return 0
@@ -754,7 +755,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     }
 
     if args.json:
-        print(json.dumps(quality, ensure_ascii=False, indent=2))
+        print(json.dumps(json_response(quality), ensure_ascii=False, indent=2))
     else:
         print(f"Зарегистрировано метрик: {len(metrics)}")
         for mid in metrics:
@@ -901,7 +902,7 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
 
     plan = draft_deck_plan(report, mode=args.draft_mode, max_slides=None)
     draft_path = out_dir / "deck-plan-draft.json"
-    draft_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+    draft_path.write_text(json.dumps(json_response(plan), ensure_ascii=False, indent=2), encoding="utf-8")
 
     score = plan["quality_score"]
     print(f"Черновик колоды сохранён: {draft_path}")
@@ -921,7 +922,7 @@ def cmd_score_deck(args: argparse.Namespace) -> int:
         return 2
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     result = score_deck_plan(plan)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    print(json.dumps(json_response(result), ensure_ascii=False, indent=2))
     return 0
 
 
