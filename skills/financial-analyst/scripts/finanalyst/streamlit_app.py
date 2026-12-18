@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import atexit
+import shutil
 import tempfile
 import threading
 import traceback
@@ -26,10 +28,10 @@ import streamlit as st
 SCRIPTS_DIR = Path(__file__).parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from finanalyst.cli import (  # noqa: E402
-    _init_metrics_payload,
-    _Pipeline,
-    _prepare_dirs,
+from finanalyst.pipeline.utils import _init_metrics_payload  # noqa: E402
+from finanalyst.pipeline import _Pipeline  # noqa: E402
+from finanalyst.cli import _prepare_dirs  # noqa: E402
+from finanalyst.pipeline.stages import (  # noqa: E402
     _stage_ab_report,
     _stage_ab_test,
     _stage_cohort,
@@ -226,6 +228,7 @@ def save_uploaded_files(uploaded_files: list) -> Path:
     if problems:
         raise ValueError("; ".join(problems))
     temp_dir = Path(tempfile.mkdtemp(prefix="finanalyst_"))
+    atexit.register(lambda d=temp_dir: shutil.rmtree(d, ignore_errors=True))
     for uploaded_file in uploaded_files:
         file_path = temp_dir / uploaded_file.name
         with open(file_path, "wb") as f:
@@ -658,7 +661,7 @@ def page_config():
             with st.expander("🎲 Сценарийный анализ (What-if)"):
                 state.config.setdefault("scenario", {})
                 state.config["scenario"]["enabled"] = st.checkbox(
-                    "Включить сценарийный анализ",
+                    "Включить сценарный анализ",
                     value=state.config["scenario"].get("enabled", False),
                 )
                 if state.config["scenario"]["enabled"]:

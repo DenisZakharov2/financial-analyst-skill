@@ -80,8 +80,12 @@ def public_key_to_pem(public_key: Ed25519PublicKey) -> bytes:
     )
 
 
-def HAS_CRYPTOGRAPHy_check() -> bool:
+def has_cryptography() -> bool:
+    """Проверить доступность библиотеки cryptography."""
     return HAS_CRYPTOGRAPHY
+
+
+HAS_CRYPTOGRAPHy_check = has_cryptography  # deprecated alias
 
 
 def public_key_fingerprint(public_key: Ed25519PublicKey) -> str:
@@ -156,6 +160,14 @@ def check_plugin_signature(
         PluginSignatureResult с результатом проверки.
     """
     if not HAS_CRYPTOGRAPHY:
+        if not require_signature:
+            return PluginSignatureResult(
+                ok=True,
+                signed=False,
+                valid=False,
+                key_id=None,
+                reason="Подпись не требуется (cryptography не установлен)",
+            )
         return PluginSignatureResult(
             ok=False,
             signed=False,
@@ -173,9 +185,11 @@ def check_plugin_signature(
                 manifest_path = candidate
                 break
     else:
-        manifest_path = plugin_path.parent / "plugin.json"
-        if not manifest_path.exists():
-            manifest_path = plugin_path.parent / "plugin.yaml"
+        for name in ("plugin.json", "plugin.yaml", "plugin.yml"):
+            candidate = plugin_path.parent / name
+            if candidate.exists():
+                manifest_path = candidate
+                break
 
     if manifest_path is None:
         if require_signature:
@@ -261,9 +275,11 @@ def sign_plugin_manifest(
                 manifest_path = candidate
                 break
     else:
-        manifest_path = plugin_path.parent / "plugin.json"
-        if not manifest_path.exists():
-            manifest_path = plugin_path.parent / "plugin.yaml"
+        for name in ("plugin.json", "plugin.yaml", "plugin.yml"):
+            candidate = plugin_path.parent / name
+            if candidate.exists():
+                manifest_path = candidate
+                break
 
     if manifest_path is None:
         raise FileNotFoundError(f"Манифест не найден для {plugin_path}")

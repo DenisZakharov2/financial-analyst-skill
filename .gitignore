@@ -21,3 +21,5 @@ Thumbs.db
 test_reports/
 test_out_v1/
 test_out_v2/
+build/
+dist/

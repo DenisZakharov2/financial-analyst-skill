@@ -77,14 +77,16 @@ def check_currency_consistency(
         fx_clean["currency"] = fx_clean["currency"].astype(str).str.strip().str.upper()
         fx_clean["rub_per_unit"] = pd.to_numeric(fx_clean["rub_per_unit"], errors="coerce")
         fx_clean = fx_clean.dropna(subset=["rub_per_unit"])
-        for _, row in fx_clean.iterrows():
-            rates[row["currency"]] = float(row["rub_per_unit"])
+        fx_clean = fx_clean[fx_clean["rub_per_unit"] > 0]
         if "rate_date" in fx_clean.columns:
+            fx_clean["_sort_dt"] = pd.to_datetime(fx_clean["rate_date"], errors="coerce")
+            fx_clean = fx_clean.sort_values("_sort_dt", na_position="first")
             dates = fx_clean["rate_date"].dropna().astype(str).str.strip()
             if not dates.empty:
-                rate_date = str(dates.iloc[0])
+                rate_date = str(dates.iloc[-1])
+        rates = dict(zip(fx_clean["currency"], fx_clean["rub_per_unit"].astype(float)))
 
-    # Если только одна валюта — всё ок, курса не нужен
+    # Если только одна валюта — всё ок, курс не нужен
     if len(currencies) == 1:
         return CurrencyCheckResult(
             ok=True,

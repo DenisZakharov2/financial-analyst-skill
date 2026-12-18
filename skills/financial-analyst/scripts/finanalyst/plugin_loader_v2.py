@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
+import os
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,18 @@ from .plugins import PLUGIN_REGISTRY, PluginContext, PluginMeta, validate_plugin
 from .policy.plugin_signing import check_plugin_signature, load_trusted_keys
 
 logger = logging.getLogger(__name__)
+
+
+class PluginLoadError(Exception):
+    """Ошибка загрузки или выполнения плагина v2."""
+
+
+class PluginTimeoutError(PluginLoadError):
+    """Превышен таймаут выполнения плагина v2."""
+
+
+_HASH_EXCLUDED_NAMES = frozenset({"plugin.json", "plugin.yaml", "plugin.yml"})
+_SAFE_SUBPROCESS_ENV_KEYS = ("PATH", "LANG", "LC_ALL", "SYSTEMROOT", "WINDIR", "TMPDIR", "TEMP", "TMP")
 
 
 # ============================================================
@@ -69,7 +83,10 @@ def compute_sha256(path: Path) -> str:
             for chunk in iter(lambda: f.read(65536), b""):
                 h.update(chunk)
     else:
-        files = sorted(p for p in path.rglob("*") if p.is_file())
+        files = sorted(
+            p for p in path.rglob("*")
+            if p.is_file() and p.name not in _HASH_EXCLUDED_NAMES and not p.name.endswith(".signature")
+        )
         for file_path in files:
             rel = file_path.relative_to(path).as_posix()
             h.update(rel.encode("utf-8"))
@@ -120,7 +137,7 @@ def verify_manifest(manifest: PluginManifestV2, plugin_path: Path) -> list[str]:
     # Проверка sha256
     expected = manifest["sha256"]
     actual = compute_sha256(plugin_path)
-    if expected != actual:
+    if not hmac.compare_digest(str(expected), str(actual)):
         errors.append(f"SHA256 mismatch: manifest={expected}, actual={actual}")
 
     return errors
@@ -184,6 +201,14 @@ def run_plugin_subprocess(
                 resource.setrlimit(resource.RLIMIT_CPU, (int(timeout_sec + 5), int(timeout_sec + 5)))
             preexec = limit_resources
 
+        # Минимальное очищенное окружение без секретов родительского процесса (PGPASSWORD, FINANALYST_PII_KEY и т.п.)
+        safe_env = {k: os.environ[k] for k in _SAFE_SUBPROCESS_ENV_KEYS if k in os.environ}
+        safe_env["PYTHONIOENCODING"] = "utf-8"
+        safe_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        scripts_root = str(Path(__file__).resolve().parents[1])
+        existing_py = os.environ.get("PYTHONPATH", "")
+        safe_env["PYTHONPATH"] = f"{scripts_root}{os.pathsep}{existing_py}" if existing_py else scripts_root
+
         # Запускаем
         try:
             result = subprocess.run(
@@ -193,6 +218,7 @@ def run_plugin_subprocess(
                 timeout=timeout_sec + 2,
                 preexec_fn=preexec,
                 cwd=str(plugin_path) if plugin_path.is_dir() else str(plugin_path.parent),
+                env=safe_env,
             )
         except subprocess.TimeoutExpired as e:
             raise PluginTimeoutError(f"Plugin timed out after {timeout_sec}s") from e
@@ -236,16 +262,24 @@ def _check_permissions(manifest: PluginManifestV2, plugin_path: Path) -> None:
 
 
 def discover_plugins_v2(dirs: list[Path]) -> list[Path]:
-    """Найти плагины с манифестом v2.0 (plugin.json/yaml)."""
+    """Найти плагины с манифестом v2.0 (plugin.json/yaml/yml) без дубликатов."""
+    manifest_names = ("plugin.json", "plugin.yaml", "plugin.yml")
+    seen: set[Path] = set()
     plugin_dirs: list[Path] = []
     for dir_path in dirs:
         if not dir_path.exists() or not dir_path.is_dir():
             continue
-        for item in dir_path.iterdir():
-            if item.is_dir() and (item / "plugin.json").exists():
-                plugin_dirs.append(item)
-            elif item.is_file() and item.suffix == ".py" and (item.parent / "plugin.json").exists():
-                plugin_dirs.append(item.parent)
+        if any((dir_path / m).exists() for m in manifest_names):
+            resolved = dir_path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                plugin_dirs.append(dir_path)
+        for item in sorted(dir_path.iterdir()):
+            if item.is_dir() and any((item / m).exists() for m in manifest_names):
+                resolved = item.resolve()
+                if resolved not in seen:
+                    seen.add(resolved)
+                    plugin_dirs.append(item)
     return plugin_dirs
 
 
@@ -300,13 +334,6 @@ def load_plugin_v2(
             sig_result.key_id,
         )
 
-    # Проверка разрешений
-    perms = manifest.get("permissions", [])
-    if "network" in perms:
-        logger.warning("Plugin %s requests network permission", plugin_path)
-    if "filesystem" in perms:
-        logger.warning("Plugin %s requests filesystem permission", plugin_path)
-
     # Выполняем через subprocess
     try:
         result = run_plugin_subprocess(
@@ -351,6 +378,4 @@ def load_plugin_v2(
     return meta
 
 
-# Сохраняем обратную совместимость
-PluginLoadError = Exception
-PluginTimeoutError = Exception
+
