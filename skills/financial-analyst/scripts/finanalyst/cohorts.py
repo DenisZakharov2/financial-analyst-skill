@@ -131,13 +131,14 @@ def retention_curves(
                 retained[age][cohort_ym] = 0.0
 
     for client, months in client_months.items():
-        cohort_ym = cohort_of.get(client)
-        if cohort_ym is None:
+        client_cohort: str | None = cohort_of.get(client)
+        if client_cohort is None:
             continue
-        base = _ym_to_int(cohort_ym)
+        assert client_cohort is not None
+        base = _ym_to_int(client_cohort)
         for age in range(max_age + 1):
             if base + age <= max_observed and (base + age) in months:
-                retained[age][cohort_ym] = retained[age].get(cohort_ym, 0.0) + 1.0
+                retained[age][client_cohort] = retained[age].get(client_cohort, 0.0) + 1.0
 
     frame = pd.DataFrame(retained).T
     if frame.empty:

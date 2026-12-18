@@ -228,7 +228,11 @@ def save_uploaded_files(uploaded_files: list) -> Path:
     if problems:
         raise ValueError("; ".join(problems))
     temp_dir = Path(tempfile.mkdtemp(prefix="finanalyst_"))
-    atexit.register(lambda d=temp_dir: shutil.rmtree(d, ignore_errors=True))
+
+    def _cleanup() -> None:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+    atexit.register(_cleanup)
     for uploaded_file in uploaded_files:
         file_path = temp_dir / uploaded_file.name
         with open(file_path, "wb") as f:
