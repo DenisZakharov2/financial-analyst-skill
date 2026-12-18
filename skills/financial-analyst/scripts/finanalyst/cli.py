@@ -534,7 +534,8 @@ def run(args: argparse.Namespace) -> int:
     audit.log("tables_loaded", tables=loaded, rows=rows)
     _stage_ab_test(p)
     _stage_quality(p)
-    assert p.quality is not None
+    if p.quality is None:
+        raise ValueError("pipeline quality не инициализирован после _stage_quality")
     p.warnings = list(p.quality.warnings)
     _init_metrics_payload(p)
     _stage_plugins(p)
@@ -831,7 +832,8 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
         return 2
     _stage_ab_test(p)
     _stage_quality(p)
-    assert p.quality is not None
+    if p.quality is None:
+        raise ValueError("pipeline quality не инициализирован после _stage_quality")
     p.warnings = list(p.quality.warnings)
     _init_metrics_payload(p)
     _stage_plugins(p)

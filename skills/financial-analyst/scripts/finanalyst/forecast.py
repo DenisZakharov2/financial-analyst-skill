@@ -61,7 +61,8 @@ def _fit_predict_damped_holt(
 
     use_seasonal = seasonal_period is not None and n >= 2 * seasonal_period
     if use_seasonal:
-        assert seasonal_period is not None
+        if seasonal_period is None:
+            raise ValueError("seasonal_period не может быть None")
         m = int(seasonal_period)
     else:
         m = 1
@@ -142,7 +143,8 @@ def _fit_predict_arx(
         and len(exog_future) >= h
     )
     if has_exog:
-        assert exog_train is not None and exog_future is not None
+        if exog_train is None:
+            raise ValueError("exog_train не может быть None")
         features.append(np.asarray(exog_train[1:], dtype=float))
 
     X = np.column_stack(features)
@@ -155,7 +157,8 @@ def _fit_predict_arx(
     for step in range(h):
         row = [1.0, float(n + step), last_y]
         if has_exog:
-            assert exog_future is not None
+            if exog_future is None:
+                raise ValueError("exog_future не может быть None")
             row.extend(np.asarray([exog_future[step]], dtype=float).ravel().tolist())
         pred = float(np.dot(np.asarray(row, dtype=float), weights))
         preds[step] = pred
@@ -187,7 +190,8 @@ def _fit_predict_sarimax(
     # Определяем сезонный период
     use_seasonal = seasonal_period is not None and n >= 2 * seasonal_period
     if use_seasonal:
-        assert seasonal_period is not None
+        if seasonal_period is None:
+            raise ValueError("seasonal_period не может быть None")
         m = int(seasonal_period)
     else:
         m = 1
