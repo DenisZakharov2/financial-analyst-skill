@@ -19,6 +19,8 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+
+from .security_utils import quote_sql_identifier, validate_sql_identifier
 from typing import Any
 
 import numpy as np
@@ -367,9 +369,9 @@ class JSONExporter(BIExporter):
                 return obj.tolist()
             raise TypeError(f"Type {type(obj)} not serializable")
 
+        records = df.to_dict(orient="records")
         with open(path, "w", encoding="utf-8") as f:
-            for _, row in df.iterrows():
-                record = row.to_dict()
+            for record in records:
                 json.dump(record, f, ensure_ascii=False, default=default_serializer)
                 f.write("\n")
 
@@ -432,7 +434,7 @@ class ClickHouseConnector(DWHConnector):
         if self._client is not None:
             # clickhouse-connect
             self._client.insert_df(
-                f"{self.config.schema}.{table_name}",
+                f"{validate_sql_identifier(self.config.schema, 'схема')}.{validate_sql_identifier(table_name, 'таблица')}",
                 df,
                 settings={"use_numpy": True},
             )
@@ -500,13 +502,13 @@ class PostgreSQLConnector(DWHConnector):
         )
         # Создаём схему
         with self._engine.connect() as conn:
-            conn.execute(sa.text(f"CREATE SCHEMA IF NOT EXISTS {self.config.schema}"))
+            conn.execute(sa.text(f"CREATE SCHEMA IF NOT EXISTS {quote_sql_identifier(self.config.schema, 'схема')}"))
             conn.commit()
         return self._engine
 
     def create_schema_if_not_exists(self, schema: str) -> None:
         with self._engine.connect() as conn:
-            conn.execute(sa.text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
+            conn.execute(sa.text(f"CREATE SCHEMA IF NOT EXISTS {quote_sql_identifier(schema, 'схема')}"))
             conn.commit()
 
     def write_table(
@@ -535,7 +537,8 @@ class PostgreSQLConnector(DWHConnector):
         if self._engine is None:
             self.connect()
         with self._engine.connect() as conn:
-            return conn.execute(sa.text(query))
+            result = conn.execute(sa.text(query))
+            return result.fetchall() if result.returns_rows else result.rowcount
 
     def close(self) -> None:
         if self._engine is not None:
@@ -1038,8 +1041,8 @@ def generate_tableau_hyper(
                 connection.catalog.create_table(table_def)
 
                 with Inserter(connection, table_def) as inserter:
-                    for _, row in df.iterrows():
-                        inserter.add_row([row[col] for col in df.columns])
+                    for row_tuple in df.itertuples(index=False, name=None):
+                        inserter.add_row(list(row_tuple))
                     inserter.execute()
 
     return output_path

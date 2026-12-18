@@ -12,7 +12,10 @@ This file provides context for **Cursor** when working with the Financial Analys
 # Full analysis
 financial-analyst --data-dir ./data --out ./reports --strict --format docx,pdf,xlsx,html --chart-formats png,svg
 
-# Single metric query (for agents)
+# Fast dataset profiling (for agents)
+financial-analyst inspect --data-dir ./data --json
+
+# Single metric query (for agents; supports aliases par_30 / par30)
 financial-analyst query --metric par_30 --data-dir ./data --json
 financial-analyst query --metric ltv_cac --data-dir ./data --filter "product_type=consumer" --json
 ```

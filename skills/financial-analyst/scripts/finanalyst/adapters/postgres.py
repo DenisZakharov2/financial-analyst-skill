@@ -72,10 +72,8 @@ class PostgresConfig:
 
     @property
     def dsn(self) -> str:
-        """DSN для SQLAlchemy (обратная совместимость, пароль в открытом виде)."""
-        if self.password:
-            return f"postgresql+psycopg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
-        return f"postgresql+psycopg://{self.user}@{self.host}:{self.port}/{self.database}"
+        """DSN для SQLAlchemy (URL-экранированный, обратная совместимость)."""
+        return self.url.render_as_string(hide_password=False)
 
     @property
     def async_url(self) -> URL:
@@ -91,10 +89,8 @@ class PostgresConfig:
 
     @property
     def async_dsn(self) -> str:
-        """DSN для asyncpg (обратная совместимость, пароль в открытом виде)."""
-        if self.password:
-            return f"postgresql://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
-        return f"postgresql://{self.user}@{self.host}:{self.port}/{self.database}"
+        """DSN для asyncpg (URL-экранированный, обратная совместимость)."""
+        return self.async_url.render_as_string(hide_password=False)
 
 
 def _config_from_env() -> PostgresConfig:
@@ -141,7 +137,8 @@ def load_tables_postgres(
     tables: dict[str, pd.DataFrame] = {}
     errors: list[str] = []
 
-    with engine.connect() as conn:
+    try:
+      with engine.connect() as conn:
         # Проверяем схему (валидирована regex — только безопасные символы)
         schema = _validate_schema(config.schema)
         conn.execute(text(f'SET search_path TO {_quote_ident(schema)}'))
@@ -158,7 +155,7 @@ def load_tables_postgres(
 
         # Читаем известные таблицы
         for table_name in sorted(KNOWN_TABLES):
-            if table_name in skip_patterns:
+            if any(table_name == p or table_name.startswith(p) for p in skip_patterns):
                 continue
             if table_name not in existing_tables:
                 continue
@@ -166,17 +163,19 @@ def load_tables_postgres(
             try:
                 if config.chunksize:
                     # Чанковое чтение — конкатенируем
-                    chunks = pd.read_sql(
+                    chunks = list(pd.read_sql(
                         f'SELECT * FROM {q_table}',
                         conn,
                         chunksize=config.chunksize,
-                    )
+                    ))
                     df = pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
                 else:
                     df = pd.read_sql(f'SELECT * FROM {q_table}', conn)
                 tables[table_name] = df
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{table_name}: {type(exc).__name__}: {exc}")
+    finally:
+        engine.dispose()
 
     if errors:
         raise DataLoadError(errors, tables)
@@ -197,7 +196,8 @@ def load_tables_postgres_streaming(
 
     engine = create_engine_from_config(config)
 
-    with engine.connect() as conn:
+    try:
+      with engine.connect() as conn:
         schema = _validate_schema(config.schema)
         conn.execute(text(f'SET search_path TO {_quote_ident(schema)}'))
 
@@ -242,6 +242,8 @@ def load_tables_postgres_streaming(
             active_readers -= to_remove
             if chunk_tables:
                 yield chunk_tables
+    finally:
+        engine.dispose()
 
 
 def get_postgres_config(
@@ -275,23 +277,23 @@ def get_postgres_config(
     if env_config.chunksize:
         config.chunksize = env_config.chunksize
 
-    # 2. YAML
-    if yaml_config and "postgres" in yaml_config:
-        yaml_pg = _config_from_dict(yaml_config["postgres"])
-        if yaml_pg.host != "localhost":
-            config.host = yaml_pg.host
-        if yaml_pg.port != 5432:
-            config.port = yaml_pg.port
-        if yaml_pg.database:
-            config.database = yaml_pg.database
-        if yaml_pg.user:
-            config.user = yaml_pg.user
-        if yaml_pg.password:
-            config.password = yaml_pg.password
-        if yaml_pg.schema != "public":
-            config.schema = yaml_pg.schema
-        if yaml_pg.chunksize:
-            config.chunksize = yaml_pg.chunksize
+    # 2. YAML (перезаписываем любые явно указанные ключи, включая дефолты localhost/5432/public)
+    if yaml_config and isinstance(yaml_config.get("postgres"), dict):
+        pg_dict = yaml_config["postgres"]
+        if "host" in pg_dict and pg_dict["host"] is not None:
+            config.host = str(pg_dict["host"])
+        if "port" in pg_dict and pg_dict["port"] is not None:
+            config.port = int(pg_dict["port"])
+        if "database" in pg_dict and pg_dict["database"] is not None:
+            config.database = str(pg_dict["database"])
+        if "user" in pg_dict and pg_dict["user"] is not None:
+            config.user = str(pg_dict["user"])
+        if "password" in pg_dict and pg_dict["password"] is not None:
+            config.password = str(pg_dict["password"])
+        if "schema" in pg_dict and pg_dict["schema"] is not None:
+            config.schema = _validate_schema(str(pg_dict["schema"]))
+        if "chunksize" in pg_dict and pg_dict["chunksize"] is not None:
+            config.chunksize = int(pg_dict["chunksize"])
 
     # 3. CLI
     if cli_args:

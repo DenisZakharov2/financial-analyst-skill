@@ -350,12 +350,12 @@ def generate_nbki_export(
 
     # Формируем записи для НБКИ
     records = []
-    for _, row in df.iterrows():
+    for row in df.to_dict(orient="records"):
         dpd = int(row.get("dpd", 0) or 0)
 
         # Определяем статус кредита для БКИ
         if dpd >= config.nbki_cutoff_days:
-            credit_status = "ОVERDUE_90+"  # Просрочка 90+
+            credit_status = "OVERDUE_90+"  # Просрочка 90+
         elif dpd >= 30:
             credit_status = "OVERDUE_30_89"
         elif dpd > 0:
@@ -575,7 +575,7 @@ def generate_regulatory_reports(
     if not regulatory_mapping.empty:
         # Индексируем для быстрого поиска
         mapping_by_internal = {}
-        for _, row in regulatory_mapping.iterrows():
+        for row in regulatory_mapping.to_dict(orient="records"):
             internal_code = str(row.get("internal_code", "")).strip()
             if internal_code:
                 mapping_by_internal[internal_code] = {
@@ -632,9 +632,11 @@ def generate_regulatory_reports(
 def save_regulatory_reports(
     reports: dict[str, Any],
     out_dir: Path,
-    formats: list[str] = ["json", "xlsx"],
+    formats: list[str] | None = None,
 ) -> dict[str, Path]:
     """Сохранение регуляторных отчётов в файлы."""
+    if formats is None:
+        formats = ["json", "xlsx"]
     out_dir.mkdir(parents=True, exist_ok=True)
     saved = {}
 
@@ -652,15 +654,15 @@ def save_regulatory_reports(
             with open(json_path, "w", encoding="utf-8") as f:
                 # Конвертируем numpy типы
                 def default_serializer(obj):
-                                if isinstance(obj, (np.integer, np.floating)):
-                                    return float(obj)
-                                if isinstance(obj, np.bool_):
-                                    return bool(obj)
-                                if isinstance(obj, np.ndarray):
-                                    return obj.tolist()
-                                if isinstance(obj, (date, datetime)):
-                                    return obj.isoformat()
-                                raise TypeError(f"Type {type(obj)} not serializable")
+                    if isinstance(obj, (np.integer, np.floating)):
+                        return float(obj)
+                    if isinstance(obj, np.bool_):
+                        return bool(obj)
+                    if isinstance(obj, np.ndarray):
+                        return obj.tolist()
+                    if isinstance(obj, (date, datetime)):
+                        return obj.isoformat()
+                    raise TypeError(f"Type {type(obj)} not serializable")
 
                 json.dump(report_data, f, ensure_ascii=False, indent=2, default=default_serializer)
             saved[f"{report_key}_json"] = json_path

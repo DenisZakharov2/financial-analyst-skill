@@ -6,13 +6,19 @@ This document describes how AI coding agents (Claude, Cursor, Aider, Continue, C
 
 ```bash
 # Install
-pip install -e skills/financial-analyst
+pip install -e .
 
 # Run analysis on CSV/Excel/ODS/Parquet/Feather data
 financial-analyst --data-dir ./data --out ./reports --strict
 
-# Query a single metric (for agents)
+# Fast dataset profiling before running full pipeline (for agents)
+financial-analyst inspect --data-dir ./data --json
+
+# Query a single metric (accepts both par_30 and par30)
 financial-analyst query --metric par_30 --data-dir ./data --json
+
+# Run as a native MCP server (requires: pip install '.[mcp]')
+financial-analyst-mcp
 ```
 
 ## CLI Commands
@@ -31,6 +37,7 @@ Options:
   --presentation-mode MODE   PPTX density: executive | keynote | balanced
   --chart-formats LIST       Chart formats: png,svg (default: both)
   --strict                   Exit code 2 on quality gate failure
+  --json-errors              Emit structured JSON error payloads to stderr
   --pii-mode {strict,redact,off}  PII handling (default: strict)
   --forecast-model {legacy,auto,linear,ets,arx,sarimax}
   --ab-test                  Run A/B test evaluation

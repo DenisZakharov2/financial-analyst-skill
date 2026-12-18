@@ -1,7 +1,7 @@
 ---
 name: financial-analyst
 description: "Финансовый аналитик: портфель, PAR/NPL, P&L bridge, воронка/TAT, юнит-экономика (LTV), прогноз (Linear/ETS/ARX/SARIMAX), A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск (PD/LGD/EAD, Basel IRB), HTML-дашборд, плагины, сценарии, Streamlit, КоФ/НБКИ/Basel III, BI-экспорт, memory-efficient. YAML, PostgreSQL."
-version: 3.4.3
+version: 3.5.0
 author: Denis Zakharov (@DenisZakharov2), Hermes Agent
 license: MIT
 platforms:
@@ -95,7 +95,7 @@ metadata:
    `--pension` (доходность портфеля НПФ и коэффициент Шарпа),
    `--cohort` (старт когорты и retention-кривые по возрасту в месяцах),
    `--plugins-dir` (пользовательские плагины метрик из внешних модулей),
-   `--scenario-list standard` (сценарийный анализ: базовый, стресс, оптимистичный).
+   `--scenario-list standard` (сценарный анализ: базовый, стресс, оптимистичный).
    Для больших выгрузок: `--chunksize N` (streaming CSV) или `--pg-chunksize N` (streaming PostgreSQL).
    *Критерий: `metrics.json` содержит разделы и допущения, код возврата 0.*
 6. **Сверить числа.** Сравните headline-показатели с `metrics.csv`

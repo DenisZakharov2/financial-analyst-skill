@@ -35,10 +35,13 @@ def _resolve_entry(manifest: dict, plugin_path: Path):
     entry_point = manifest.get("entry_point", "")
     module_name = f"finanalyst_plugin_runner_{plugin_path.name}"
 
+    plugin_root = plugin_path.resolve()
     if entry_point.endswith(".py"):
-        script_path = plugin_path / entry_point
+        script_path = (plugin_root / entry_point).resolve()
+        if not script_path.is_relative_to(plugin_root):
+            raise ValueError(f"Path traversal запрещён в entry_point: {entry_point!r}")
         if not script_path.exists():
-            script_path = Path(entry_point)
+            raise FileNotFoundError(f"Файл плагина не найден внутри каталога плагина: {script_path}")
         spec = importlib.util.spec_from_file_location(module_name, script_path)
         if spec is None or spec.loader is None:
             raise ImportError(f"Не удалось загрузить модуль {script_path}")
@@ -76,7 +79,7 @@ def main() -> int:
                         help="Путь к input.json с таблицами и параметрами")
     parser.add_argument("--output", type=Path, required=True,
                         help="Путь для записи output.json с результатом")
-    parser.add_argument("--timeout", type=int, default=30,
+    parser.add_argument("--timeout", type=float, default=30.0,
                         help="Таймаут выполнения в секундах")
     args = parser.parse_args()
 

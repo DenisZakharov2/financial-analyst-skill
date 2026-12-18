@@ -1,7 +1,7 @@
 ---
 name: financial-analyst
 description: "Финансовый аналитик: портфель, воронка/TAT, PAR/NPL, юнит-экономика (LTV), прогноз, A/B, RFM, макро ЦБ РФ, ПДн, кредитный риск, HTML-дашборд, плагины, сценарии, Streamlit, BI-экспорт. YAML, PostgreSQL. Автономный CLI и библиотека."
-version: 3.4.3
+version: 3.5.0
 author: Denis Zakharov (@DenisZakharov2), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -34,7 +34,9 @@ metadata:
 - Нужно сравнить две выгрузки: сверка схем, портфельный Bridge (New / Churn / Expansion / Contraction, retention, NRR), P&L variance.
 - Нужен готовый отчёт в DOCX/PDF/XLSX/PPTX/RTF/HTML с проверяемыми числами и контролем ПДн (`--pii-mode`).
 - Нужен черновик презентации по insights: `--draft-deck` (создаёт `deck-plan-draft.json` с `quality_score`, который затем дорабатывается и передаётся через `--deck-plan`).
-- Нужно быстро объяснить метрику без запуска пайплайна: подкоманда `explain --metric par30` (или `explain --list` для каталога метрик).
+- Нужно быстро объяснить метрику без запуска пайплайна: подкоманда `explain --metric par_30` (или `par30`; `explain --list` для каталога метрик).
+- Нужна быстрая разведка каталога данных перед полным прогоном: `inspect --data-dir ./data --json` (схемы, строки, валюты, ПДн, рекомендуемые флаги).
+- Нужна интеграция с AI-агентом без overhead на запуск процессов: нативный MCP-сервер `financial-analyst-mcp` (`pip install '.[mcp]'`).
 
 ## Когда не использовать
 
@@ -87,7 +89,7 @@ metadata:
    `--pension` (доходность портфеля НПФ и коэффициент Шарпа),
    `--cohort` (старт когорты и retention-кривые по возрасту в месяцах),
    `--plugins-dir` (пользовательские плагины метрик из внешних модулей),
-   `--scenario-list standard` (сценарийный анализ: базовый, стресс, оптимистичный).
+   `--scenario-list standard` (сценарный анализ: базовый, стресс, оптимистичный).
    Для больших выгрузок: `--chunksize N` (streaming CSV) или `--pg-chunksize N` (streaming PostgreSQL).
    ODS/Parquet/Feather читаются целиком и попадают только в первый чанк.
    *Критерий: `metrics.json` содержит разделы и допущения, код возврата 0.*

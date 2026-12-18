@@ -53,12 +53,12 @@ def load_plugin(file_path: Path, allow_untrusted: bool = False) -> PluginMeta | 
     Ошибки логируются, но не выбрасываются (чтобы не ломать пайплайн).
     """
     if not allow_untrusted:
-        logger.warning(
-            "Загрузка плагина из %s. Плагины выполняются в том же процессе. "
-            "Используйте только доверенный код. "
-            "Для отключения предупреждения передайте --allow-untrusted-plugins",
+        logger.error(
+            "Отказ в загрузке неподписанного in-process плагина v1 %s. "
+            "Используйте плагины v2 с манифестом и подписью или явно передайте --allow-untrusted-plugins.",
             file_path,
         )
+        return None
     module_name = f"finanalyst_plugin_{file_path.stem}_{id(file_path)}"
 
     try:
@@ -86,6 +86,7 @@ def load_plugin(file_path: Path, allow_untrusted: bool = False) -> PluginMeta | 
             errors = validate_plugin(meta)
             if errors:
                 logger.error("Plugin %s validation failed: %s", meta["name"], "; ".join(errors))
+                PLUGIN_REGISTRY.pop(meta["name"], None)
                 return None
 
         # Возвращаем первый (обычно один плагин на файл)

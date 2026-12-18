@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from ...adapters import cbr_survey, client_csv, postgres
+from ...adapters import cbr_survey, client_csv
 from ...core import KNOWN_TABLES, WORKBOOK_SUFFIXES, load_tables, load_tables_streaming, normalize_periods
 from ...pii import _resolve_hmac_key, sanitize_tables
 from ..pipeline import _Pipeline
@@ -268,6 +268,8 @@ def _stage_load_files(p: _Pipeline) -> None:
 
 
 def _stage_load_postgres(p: _Pipeline) -> None:
+    from ...adapters import postgres
+
     """Загрузка таблиц из PostgreSQL — обычный режим (полная загрузка)."""
     args = p.args
     config = p.config
@@ -340,6 +342,8 @@ def _stage_load_postgres(p: _Pipeline) -> None:
 
 
 def _stage_load_postgres_streaming(p: _Pipeline) -> None:
+    from ...adapters import postgres
+
     """Загрузка таблиц из PostgreSQL — streaming-режим (чанки)."""
     args = p.args
     config = p.config

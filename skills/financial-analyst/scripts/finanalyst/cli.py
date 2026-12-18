@@ -14,81 +14,41 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
-from .audit import get_audit
-from .builtin_metrics import registry  # noqa: F401  — регистрирует все встроенные метрики
-from .config import PipelineConfig, merge_configs
-from .core import (
-    DataLoadError,
-    load_tables,
-)
-from .metrics import (
-    MetricError,
-)
-from .pipeline import (
-    _Pipeline,
-)
-from .pipeline.stages import (
-    _stage_ab_report,
-    _stage_ab_test,
-    _stage_bi_export,
-    _stage_cohort,
-    _stage_comparison,
-    _stage_credit_risk,
-    _stage_currency,
-    _stage_finance,
-    _stage_funnel,
-    _stage_insurance,
-    _stage_load,
-    _stage_macro,
-    _stage_macro_tables,
-    _stage_memory_efficient,
-    _stage_metrics,
-    _stage_migration,
-    _stage_pension,
-    _stage_plugins,
-    _stage_portfolio,
-    _stage_quality,
-    _stage_regulatory,
-    _stage_reports,
-    _stage_scenario,
-    _stage_segmentation,
-    _stage_vintage,
-)
-from .pipeline.utils import (
-    _init_metrics_payload,
-    json_ready,
-)
-from .presentation.draft import draft_deck_plan, score_deck_plan
-from .registry import MetricResult
-from .units import assert_consistent, format_value
-from .visuals import (
-    apply_visuals_config,
-)
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .registry import MetricResult
+
+_METRIC_ALIASES: dict[str, str] = {
+    "par30": "par_30",
+    "par60": "par_60",
+    "par90": "par_90",
+    "ltvcac": "ltv_cac",
+    "ltvgross": "ltv_gross",
+    "loss_ratio": "written_loss_ratio",
+    "pension_return": "holding_period_return",
+}
 
 
-def _explicit_args(args: argparse.Namespace) -> set[str]:
-    """Вернуть множество явно переданных CLI-флагов (не из дефолтов).
-
-    argparse сохраняет только переданные аргументы в _get_args() / _get_kwargs()
-    но проще: собираем из sys.argv (raw) или используем SUPPRESS default.
-    Здесь используем простой эвристический метод: значение не равно дефолту парсера.
-    Но надежнее — сделать custom Action, который пишет в set.
-    Для минимального патча: возвращаем все ключи, где значение != дефолт.
-    (Полная реализация ExplicitAction требует переработки add_argument)
-    """
-    return set()
+def _normalize_metric_name(name: str) -> str:
+    key = name.strip().lower().replace("-", "_")
+    return _METRIC_ALIASES.get(key.replace("_", ""), _METRIC_ALIASES.get(key, key))
 
 
-class ExplicitAction(argparse.Action):
-    """Action, который запоминает, что флаг был передан явно."""
-
-    def __init__(self, option_strings, dest, explicit_set: set[str], **kwargs):
-        self.explicit_set = explicit_set
-        super().__init__(option_strings, dest, **kwargs)
-
-    def __call__(self, parser, namespace, values, option_string=None):
-        self.explicit_set.add(self.dest)
-        setattr(namespace, self.dest, values)
+def _emit_error(message: str, code: int, error_code: str, as_json: bool, remediation: str | None = None) -> int:
+    if as_json:
+        payload = {
+            "status": "error",
+            "exit_code": code,
+            "error_code": error_code,
+            "message": message,
+        }
+        if remediation:
+            payload["remediation"] = remediation
+        print(json.dumps(payload, ensure_ascii=False), file=sys.stderr)
+    else:
+        print(message, file=sys.stderr)
+    return code
 
 
 # --------------------------------------------------------------------------
@@ -106,6 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
     # Поскольку переводить все 80+ аргументов на SUPPRESS — огромная работа,
     # используем прагматический подход: запоминаем дефолты парсера и сравниваем в merge_configs.
 
+    parser.add_argument("--json-errors", action="store_true",
+                        help="Выводить ошибки в структурированном JSON-формате в stderr (для AI-агентов)")
     parser.add_argument("--config", type=Path, default=None,
                         help="Путь к YAML-конфигу (перезаписывается CLI-флагами)")
     parser.add_argument("--source", choices=["files", "postgres"], default="files",
@@ -388,6 +350,12 @@ def build_parser() -> argparse.ArgumentParser:
     validate_p = sub.add_parser("validate", help="Проверить каталог метрик и напечатать quality JSON")
     validate_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
 
+    # --- inspect: быстрое профилирование каталога данных (для AI-агентов) ---
+    inspect_p = sub.add_parser("inspect", help="Быстрое профилирование таблиц, схем, валют и ПДн без полного пайплайна")
+    inspect_p.add_argument("--data-dir", type=Path, required=True, help="Каталог с CSV/Excel/Parquet/ODS")
+    inspect_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
+    inspect_p.add_argument("--sample-rows", type=int, default=500, help="Сколько строк сканировать для профилирования и ПДн (по умолчанию 500)")
+
     # Запоминаем дефолты парсера для merge_configs (F: explicit CLI only)
     defaults = vars(parser.parse_args([]))
     parser._finanalyst_defaults = {k: v for k, v in defaults.items() if v is not None}  # type: ignore[attr-defined]
@@ -468,6 +436,21 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
 
 
 def run(args: argparse.Namespace) -> int:
+    from .audit import get_audit
+    from .builtin_metrics import registry  # noqa: F401
+    from .config import PipelineConfig, merge_configs
+    from .pipeline import _Pipeline
+    from .pipeline.stages import (
+        _stage_ab_report, _stage_ab_test, _stage_bi_export, _stage_cohort,
+        _stage_comparison, _stage_credit_risk, _stage_currency, _stage_finance,
+        _stage_funnel, _stage_insurance, _stage_load, _stage_macro,
+        _stage_macro_tables, _stage_memory_efficient, _stage_metrics,
+        _stage_migration, _stage_pension, _stage_plugins, _stage_portfolio,
+        _stage_quality, _stage_regulatory, _stage_reports, _stage_scenario,
+        _stage_segmentation, _stage_vintage,
+    )
+    from .pipeline.utils import _init_metrics_payload
+    from .visuals import apply_visuals_config
     """Конвейер отчёта: подготовка → загрузка → контроль качества → разделы → отчёты.
 
     Поддерживает два режима:
@@ -568,6 +551,8 @@ def _compute_single_metric(metric: str, tables: dict) -> dict | None:
     Ищет метрику в реестре и вызывает зарегистрированную функцию.
     Если метрика не зарегистрирована — возвращает None (код 2 в cmd_query).
     """
+    from .builtin_metrics import registry
+    metric = _normalize_metric_name(metric)
     entry = registry.get(metric)
     if entry is None:
         # Пробуем без учёта регистра и без нижнего подчёркивания
@@ -589,6 +574,7 @@ def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warni
 
     value — канон. Для ratio это доля. formatted строится из value один раз.
     """
+    from .units import assert_consistent, format_value
     if value is None or (isinstance(value, float) and value != value):  # NaN
         status = "insufficient_data"
         formatted: str | None = "—"
@@ -627,6 +613,8 @@ def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warni
 
 def cmd_query(args: argparse.Namespace) -> int:
     """Точечный запрос одной метрики (для coding-агентов, P1-2)."""
+    from .core import load_tables
+    from .pipeline.utils import json_ready
 
     if not args.data_dir:
         print("--data-dir обязателен для команды query", file=sys.stderr)
@@ -760,6 +748,7 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
     и insights, вызывает draft_deck_plan и сохраняет deck-plan-draft.json
     в out_dir. Выводит quality score.
     """
+    from .presentation.draft import draft_deck_plan
     import json
 
     from .reporting import ReportData
@@ -864,6 +853,7 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
 
 def cmd_score_deck(args: argparse.Namespace) -> int:
     """Оценить существующий deck-plan.json и вывести JSON со quality score."""
+    from .presentation.draft import score_deck_plan
     import json
 
     plan_path = Path(args.score_deck)
@@ -880,27 +870,61 @@ def _grade(score: int) -> str:
     return "A" if score >= 85 else "B" if score >= 70 else "C" if score >= 50 else "D"
 
 
+def cmd_inspect(args: argparse.Namespace) -> int:
+    """Быстрое профилирование каталога данных без запуска полного пайплайна."""
+    from .inspect_cmd import format_inspect_text, inspect_dataset
+
+    data_dir = Path(args.data_dir)
+    if not data_dir.exists() or not data_dir.is_dir():
+        return _emit_error(
+            f"Каталог не найден: {data_dir}",
+            code=2,
+            error_code="DATA_DIR_NOT_FOUND",
+            as_json=bool(getattr(args, "json", False) or getattr(args, "json_errors", False)),
+            remediation="Укажите существующий каталог в --data-dir",
+        )
+    profile = inspect_dataset(data_dir, sample_rows=args.sample_rows)
+    if getattr(args, "json", False):
+        print(json.dumps(profile, ensure_ascii=False, indent=2))
+    else:
+        print(format_inspect_text(profile))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    json_errors = bool(getattr(args, "json_errors", False))
     if getattr(args, "command", None) == "query":
         return cmd_query(args)
     if getattr(args, "command", None) == "explain":
         return cmd_explain(args)
     if getattr(args, "command", None) == "validate":
         return cmd_validate(args)
+    if getattr(args, "command", None) == "inspect":
+        return cmd_inspect(args)
     if getattr(args, "draft_deck", False):
         return cmd_draft_deck(args)
     if getattr(args, "score_deck", None):
         return cmd_score_deck(args)
+
+    from .core import DataLoadError
+    from .metrics import MetricError
+
     try:
         return run(args)
     except (DataLoadError, MetricError, ValueError) as exc:
-        print(f"Ошибка данных: {exc}", file=sys.stderr)
-        return 2
+        err_code = "PII_DETECTED" if "ПДн" in str(exc) else "DATA_VALIDATION_ERROR"
+        remediation = (
+            "Перезапустите с --pii-mode=redact и задайте FINANALYST_PII_KEY"
+            if err_code == "PII_DETECTED"
+            else "Проверьте входные таблицы и схему данных (financial-analyst inspect --data-dir ... --json)"
+        )
+        return _emit_error(f"Ошибка данных: {exc}", 2, err_code, json_errors, remediation)
     except FileNotFoundError as exc:
-        print(f"Ошибка: {exc}", file=sys.stderr)
-        return 2
-    except Exception:  # noqa: BLE001 - показываем трассировку, но с понятным кодом
+        return _emit_error(f"Ошибка: {exc}", 2, "FILE_NOT_FOUND", json_errors)
+    except Exception as exc:  # noqa: BLE001 - показываем трассировку, но с понятным кодом
+        if json_errors:
+            return _emit_error(f"{type(exc).__name__}: {exc}", 1, "UNEXPECTED_ERROR", True)
         traceback.print_exc()
         return 1
 
