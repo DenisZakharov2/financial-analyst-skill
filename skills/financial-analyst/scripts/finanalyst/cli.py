@@ -13,10 +13,10 @@ import sys
 import traceback
 from datetime import datetime
 from pathlib import Path
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .config import PipelineConfig
     from .registry import MetricResult
 
 _METRIC_ALIASES: dict[str, str] = {
@@ -390,6 +390,7 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
 
     Возвращает: data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, merged_config
     """
+    from .config import PipelineConfig, merge_configs  # noqa: E402
     # Загружаем YAML-конфиг если указан
     yaml_config = None
     if args.config:
@@ -438,16 +439,33 @@ def _prepare_dirs(args: argparse.Namespace) -> tuple[Path, Path, Path, list[str]
 def run(args: argparse.Namespace) -> int:
     from .audit import get_audit
     from .builtin_metrics import registry  # noqa: F401
-    from .config import PipelineConfig, merge_configs
     from .pipeline import _Pipeline
     from .pipeline.stages import (
-        _stage_ab_report, _stage_ab_test, _stage_bi_export, _stage_cohort,
-        _stage_comparison, _stage_credit_risk, _stage_currency, _stage_finance,
-        _stage_funnel, _stage_insurance, _stage_load, _stage_macro,
-        _stage_macro_tables, _stage_memory_efficient, _stage_metrics,
-        _stage_migration, _stage_pension, _stage_plugins, _stage_portfolio,
-        _stage_quality, _stage_regulatory, _stage_reports, _stage_scenario,
-        _stage_segmentation, _stage_vintage,
+        _stage_ab_report,
+        _stage_ab_test,
+        _stage_bi_export,
+        _stage_cohort,
+        _stage_comparison,
+        _stage_credit_risk,
+        _stage_currency,
+        _stage_finance,
+        _stage_funnel,
+        _stage_insurance,
+        _stage_load,
+        _stage_macro,
+        _stage_macro_tables,
+        _stage_memory_efficient,
+        _stage_metrics,
+        _stage_migration,
+        _stage_pension,
+        _stage_plugins,
+        _stage_portfolio,
+        _stage_quality,
+        _stage_regulatory,
+        _stage_reports,
+        _stage_scenario,
+        _stage_segmentation,
+        _stage_vintage,
     )
     from .pipeline.utils import _init_metrics_payload
     from .visuals import apply_visuals_config
@@ -700,6 +718,7 @@ def cmd_explain(args: argparse.Namespace) -> int:
 
 def cmd_validate(args: argparse.Namespace) -> int:
     """Проверить каталог метрик и напечатать quality JSON."""
+    from .builtin_metrics import registry  # noqa: E402
     metrics = registry.list()
     issues: list[str] = []
 
@@ -748,9 +767,9 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
     и insights, вызывает draft_deck_plan и сохраняет deck-plan-draft.json
     в out_dir. Выводит quality score.
     """
-    from .presentation.draft import draft_deck_plan
     import json
 
+    from .presentation.draft import draft_deck_plan
     from .reporting import ReportData
 
     data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, config = _prepare_dirs(args)
@@ -764,6 +783,36 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
         except ImportError as exc:
             print(f"Профиль {profile_key!r} не найден: {exc}", file=sys.stderr)
             return 2
+
+    from .audit import get_audit  # noqa: E402
+    from .pipeline import _Pipeline  # noqa: E402
+    from .pipeline.stages import (  # noqa: E402
+        _stage_ab_report,
+        _stage_ab_test,
+        _stage_bi_export,
+        _stage_cohort,
+        _stage_comparison,
+        _stage_credit_risk,
+        _stage_currency,
+        _stage_finance,
+        _stage_funnel,
+        _stage_insurance,
+        _stage_load,
+        _stage_macro,
+        _stage_macro_tables,
+        _stage_memory_efficient,
+        _stage_metrics,
+        _stage_migration,
+        _stage_pension,
+        _stage_plugins,
+        _stage_portfolio,
+        _stage_quality,
+        _stage_regulatory,
+        _stage_scenario,
+        _stage_segmentation,
+        _stage_vintage,
+    )
+    from .pipeline.utils import _init_metrics_payload  # noqa: E402
 
     audit = get_audit(out_dir)
     audit.log("run_start", source=args.source, pii_mode=args.pii_mode, out_dir=str(out_dir),
@@ -853,8 +902,9 @@ def cmd_draft_deck(args: argparse.Namespace) -> int:
 
 def cmd_score_deck(args: argparse.Namespace) -> int:
     """Оценить существующий deck-plan.json и вывести JSON со quality score."""
-    from .presentation.draft import score_deck_plan
     import json
+
+    from .presentation.draft import score_deck_plan
 
     plan_path = Path(args.score_deck)
     if not plan_path.exists():

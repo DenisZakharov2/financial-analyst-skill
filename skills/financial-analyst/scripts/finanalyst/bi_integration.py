@@ -19,12 +19,12 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
-
-from .security_utils import quote_sql_identifier, validate_sql_identifier
 from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from .security_utils import quote_sql_identifier, validate_sql_identifier
 
 try:
     import pyarrow as pa
