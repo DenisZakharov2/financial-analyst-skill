@@ -145,9 +145,6 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Завершиться с кодом 2 при провале контроля качества")
     parser.add_argument("--pii-mode", choices=["strict", "redact", "off"], default="strict",
                         help="Режим обработки ПДн: strict (блокировать), redact (удалять колонки + HMAC), off (без проверки)")
-    parser.add_argument("--pii-hmac-key", default=None, metavar="KEY",
-                        help="HMAC-ключ для псевдонимизации ПДн (DEPRECATED: используйте ENV FINANALYST_PII_KEY). "
-                             "Обязателен при --pii-mode=redact, если не задана ENV. В отчёт попадает только fingerprint ключа.")
     parser.add_argument("--chunksize", type=int, default=None, metavar="N",
                         help="Размер чанка для стримингового чтения CSV (None = полная загрузка). Включает streaming-режим для больших выгрузок.")
     parser.add_argument("--plugins-dir", type=Path, action="append", default=None, metavar="PATH",
@@ -343,8 +340,6 @@ def build_parser() -> argparse.ArgumentParser:
     query_p.add_argument("--json", action="store_true", help="Вывод в формате JSON")
     query_p.add_argument("--pii-mode", choices=["strict", "redact", "off"], default="strict",
                          help="Режим контроля ПДн (по умолчанию strict). off требует явно переданного флага.")
-    query_p.add_argument("--pii-hmac-key", default=None, metavar="KEY",
-                         help="HMAC-ключ для псевдонимизации (DEPRECATED: используйте ENV FINANALYST_PII_KEY).")
 
     # --- explain: напечатать контракт метрики из реестра ---
     explain_p = sub.add_parser("explain", help="Печать контракта метрики из реестра")
@@ -662,7 +657,7 @@ def cmd_query(args: argparse.Namespace) -> int:
     pii_mode = getattr(args, "pii_mode", "strict")
     if pii_mode != "off":
         from .pii import _resolve_hmac_key, sanitize_tables
-        hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+        hmac_key = _resolve_hmac_key(pii_mode, None)
         tables, _ = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
     elif pii_mode == "off":
         print("WARNING: pii checks disabled", file=sys.stderr)
