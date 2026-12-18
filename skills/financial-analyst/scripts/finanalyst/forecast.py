@@ -172,11 +172,15 @@ def _fit_predict_sarimax(
     seasonal_period: int | None = None,
     exog_train: np.ndarray | None = None,
     exog_future: np.ndarray | None = None,
+    max_candidates: int = 24,
 ) -> np.ndarray:
     """SARIMAX прогноз (Seasonal ARIMA с экзогенными переменными).
 
     Использует statsmodels SARIMAX с автоматическим подбором порядков
     через information criteria (AIC) на обучающей выборке.
+
+    max_candidates: ограничение на число комбинаций порядков в grid search
+                    (защита от зависания на больших выборках).
     """
     if SARIMAX is None:
         # statsmodels не установлен — фоллбэк на линейный тренд
@@ -209,37 +213,50 @@ def _fit_predict_sarimax(
     best_order = (1, 1, 1)
     best_seasonal_order = (0, 0, 0, m)
 
-    # Простой grid search по разумным порядкам
-    # Non-seasonal: p in [0,1,2], d in [0,1], q in [0,1,2]
-    # Seasonal: P in [0,1], D in [0,1], Q in [0,1]
+    # Grid search: приоритет простым моделям сначала
     non_seasonal_orders = [
-        (0, 0, 0), (0, 0, 1), (0, 1, 0), (0, 1, 1),
-        (1, 0, 0), (1, 0, 1), (1, 1, 0), (1, 1, 1),
-        (2, 0, 0), (2, 0, 1), (2, 1, 0), (2, 1, 1),
+        (1, 1, 1), (0, 1, 1), (1, 0, 1), (0, 1, 0), (1, 1, 0),
+        (0, 0, 1), (1, 0, 0), (0, 0, 0), (2, 1, 1), (1, 2, 1),
+        (2, 1, 0), (0, 2, 1),
     ]
     seasonal_orders = [
-        (0, 0, 0, m), (0, 0, 1, m), (0, 1, 0, m), (0, 1, 1, m),
-        (1, 0, 0, m), (1, 0, 1, m), (1, 1, 0, m), (1, 1, 1, m),
+        (0, 0, 0, m), (1, 0, 0, m), (0, 1, 0, m), (0, 0, 1, m),
+        (1, 1, 0, m), (1, 0, 1, m), (0, 1, 1, m), (1, 1, 1, m),
     ] if use_seasonal else [(0, 0, 0, m)]
 
-    for order in non_seasonal_orders:
-        for s_order in seasonal_orders:
-            try:
-                mod = SARIMAX(
-                    y_train,
-                    exog=exog_train if has_exog else None,
-                    order=order,
-                    seasonal_order=s_order,
-                    enforce_stationarity=False,
-                    enforce_invertibility=False,
-                )
-                res = mod.fit(disp=False, method="lbfgs", maxiter=200)
-                if res.aic < best_aic:
-                    best_aic = res.aic
-                    best_order = order
-                    best_seasonal_order = s_order
-            except Exception:  # noqa: BLE001
-                continue
+    # Ограничиваем число комбинаций для защиты от зависания
+    candidates = [
+        (order, s_order)
+        for order in non_seasonal_orders
+        for s_order in seasonal_orders
+    ][:max_candidates]
+
+    consecutive_failures = 0
+    max_consecutive_failures = 8
+
+    for order, s_order in candidates:
+        try:
+            mod = SARIMAX(
+                y_train,
+                exog=exog_train if has_exog else None,
+                order=order,
+                seasonal_order=s_order,
+                enforce_stationarity=False,
+                enforce_invertibility=False,
+            )
+            res = mod.fit(disp=False, method="lbfgs", maxiter=100)
+            if res.aic < best_aic:
+                best_aic = res.aic
+                best_order = order
+                best_seasonal_order = s_order
+                consecutive_failures = 0
+            else:
+                consecutive_failures += 1
+        except Exception:  # noqa: BLE001
+            consecutive_failures += 1
+            if consecutive_failures >= max_consecutive_failures:
+                break
+            continue
 
     # Финальная модель с лучшими порядками
     try:
