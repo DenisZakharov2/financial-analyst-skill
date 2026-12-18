@@ -139,7 +139,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pii-mode", choices=["strict", "redact", "off"], default="strict",
                         help="Режим обработки ПДн: strict (блокировать), redact (удалять колонки + HMAC), off (без проверки)")
     parser.add_argument("--pii-hmac-key", default=None, metavar="KEY",
-                        help="HMAC-ключ для псевдонимизации ПДн (или ENV FINANALYST_PII_KEY). Обязателен при --pii-mode=redact. В отчёт попадает только fingerprint ключа.")
+                        help="HMAC-ключ для псевдонимизации ПДн (DEPRECATED: используйте ENV FINANALYST_PII_KEY). "
+                             "Обязателен при --pii-mode=redact, если не задана ENV. В отчёт попадает только fingerprint ключа.")
     parser.add_argument("--chunksize", type=int, default=None, metavar="N",
                         help="Размер чанка для стримингового чтения CSV (None = полная загрузка). Включает streaming-режим для больших выгрузок.")
     parser.add_argument("--plugins-dir", type=Path, action="append", default=None, metavar="PATH",
@@ -336,7 +337,7 @@ def build_parser() -> argparse.ArgumentParser:
     query_p.add_argument("--pii-mode", choices=["strict", "redact", "off"], default="strict",
                          help="Режим контроля ПДн (по умолчанию strict). off требует явно переданного флага.")
     query_p.add_argument("--pii-hmac-key", default=None, metavar="KEY",
-                         help="HMAC-ключ для псевдонимизации (или ENV FINANALYST_PII_KEY).")
+                         help="HMAC-ключ для псевдонимизации (DEPRECATED: используйте ENV FINANALYST_PII_KEY).")
 
     # --- explain: напечатать контракт метрики из реестра ---
     explain_p = sub.add_parser("explain", help="Печать контракта метрики из реестра")

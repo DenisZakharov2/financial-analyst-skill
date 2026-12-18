@@ -7,6 +7,15 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.3 — 2026-12-18 (PII: env-ключ вместо CLI-флага)
+
+`--pii-hmac-key` помечен как deprecated:
+- Приоритет ключа: `FINANALYST_PII_KEY` > `PII_HMAC_KEY` > `--pii-hmac-key` (deprecated, warning)
+- `_resolve_hmac_key()` сначала проверяет env, CLI-флаг только как fallback с `DeprecationWarning`
+- `load.py` stages: оба вызова `sanitize_tables` теперь через `_resolve_hmac_key()` (был прямой `args.pii_hmac_key`)
+- help-text обоих `--pii-hmac-key` обновлён с пометкой DEPRECATED
+- CLI-флаг будет удалён в v3.7.0
+
 ## 3.5.2 — 2026-12-18 (замена production assert на явные проверки)
 
 Все 23 production `assert` заменены на `if x is None: raise ValueError(...)`:
