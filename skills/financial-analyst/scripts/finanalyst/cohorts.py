@@ -68,7 +68,8 @@ def retention_curves(
 
     Строки — возраст в месяцах (0 — месяц старта), столбцы — месяцы когорт,
     значения — retention в процентах (0.0 — нет удержанных в наблюдаемом месяце,
-    NaN — правое цензурирование: месяц ещё не наступил на дату среза).
+    NaN — правое цензурирование: месяц ещё не наступил на дату среза
+    или все клиенты когорты уже закрылись).
     """
     if starts.empty or portfolio is None or "client_id" not in portfolio.columns:
         return pd.DataFrame()
@@ -83,33 +84,41 @@ def retention_curves(
     open_yms = [_period_ym(v) for v in work["open_date"]] if has_open else [None] * len(work)
     close_yms = [_period_ym(v) if pd.notna(v) else None for v in work["close_date"]] if has_close else [None] * len(work)
 
-    # Определяем дату среза для правого цензурирования
-    observed_ints = [_ym_to_int(ym) for ym in open_yms if ym is not None]
-    observed_ints.extend(_ym_to_int(ym) for ym in close_yms if ym is not None)
+    # Глобальный cap только при явном as_of_date (правое цензурирование по дате среза)
+    cap_n: int | None = None
     if as_of_date is not None:
         as_of_ym = _period_ym(as_of_date)
-        max_observed = _ym_to_int(as_of_ym) if as_of_ym is not None else (max(observed_ints) if observed_ints else None)
-    else:
-        max_observed = max(observed_ints) if observed_ints else None
-
-    if max_observed is None:
-        return pd.DataFrame()
+        if as_of_ym is not None:
+            cap_n = _ym_to_int(as_of_ym)
 
     balances = work["balance"].tolist() if has_balance else [1.0] * len(work)
     client_ids = work["client_id"].tolist()
 
+    # client_end: конечный месяц наблюдения для каждого клиента с валидной open_date
+    # (включая zero-balance — они живы, но не активны)
+    client_end: dict[object, int] = {}
+    # client_months: месяцы активности только для клиентов с ненулевым балансом
     client_months: dict[object, set[int]] = {}
     for cid, open_ym, close_ym, bal in zip(client_ids, open_yms, close_yms, balances):
         if open_ym is None:
             continue
-        if has_balance and (pd.isna(bal) or float(bal) == 0.0):
-            continue
         start_n = _ym_to_int(open_ym)
         close_n = _ym_to_int(close_ym) if close_ym is not None else None
-        end_n = min(start_n + max_age, max_observed)
+
+        # Конец наблюдения: start + max_age, обрезанный close_date и global cap (только as_of_date)
+        end_n = start_n + max_age
         if close_n is not None:
             end_n = min(end_n, close_n)
+        if cap_n is not None:
+            end_n = min(end_n, cap_n)
+
         if end_n < start_n:
+            continue
+
+        client_end[cid] = end_n
+
+        # Активен только если баланс ненулевой
+        if has_balance and (pd.isna(bal) or float(bal) == 0.0):
             continue
         months = client_months.setdefault(cid, set())
         months.update(range(start_n, end_n + 1))
@@ -122,27 +131,54 @@ def retention_curves(
 
     cohorts_sorted = sorted(cohort_size.keys())
     retained: dict[int, dict[str, float]] = {age: {} for age in range(max_age + 1)}
+    observable: dict[int, dict[str, int]] = {age: {} for age in range(max_age + 1)}
 
-    # Инициализируем наблюдаемые ячейки нулями (отличаем 0.0% от правого цензурирования NaN)
     for cohort_ym in cohorts_sorted:
         base = _ym_to_int(cohort_ym)
         for age in range(max_age + 1):
-            if base + age <= max_observed:
-                retained[age][cohort_ym] = 0.0
+            retained[age][cohort_ym] = 0.0
+            observable[age][cohort_ym] = 0
 
-    for client, months in client_months.items():
+    # Observable: все клиенты когорты, которые ещё не закрылись и не right-censored
+    for client, end_n in client_end.items():
         client_cohort: str | None = cohort_of.get(client)
         if client_cohort is None:
             continue
         assert client_cohort is not None
         base = _ym_to_int(client_cohort)
         for age in range(max_age + 1):
-            if base + age <= max_observed and (base + age) in months:
-                retained[age][client_cohort] = retained[age].get(client_cohort, 0.0) + 1.0
+            month_n = base + age
+            if month_n > end_n:
+                continue
+            observable[age][client_cohort] = observable[age].get(client_cohort, 0) + 1
 
-    frame = pd.DataFrame(retained).T
+    # Retained: только клиенты с ненулевым балансом, активные в месяце
+    for client, months in client_months.items():
+        client_cohort2: str | None = cohort_of.get(client)
+        if client_cohort2 is None:
+            continue
+        assert client_cohort2 is not None
+        base = _ym_to_int(client_cohort2)
+        end_n = client_end[client]
+        for age in range(max_age + 1):
+            month_n = base + age
+            if month_n > end_n:
+                continue
+            if month_n in months:
+                retained[age][client_cohort2] = retained[age].get(client_cohort2, 0.0) + 1.0
+
+    data: dict[int, dict[str, float]] = {}
+    for age in range(max_age + 1):
+        data[age] = {}
+        for cohort_ym in cohorts_sorted:
+            obs = observable[age].get(cohort_ym, 0)
+            if obs == 0:
+                data[age][cohort_ym] = float("nan")
+            else:
+                data[age][cohort_ym] = retained[age].get(cohort_ym, 0.0) / obs * 100.0
+
+    frame = pd.DataFrame(data).T
     if frame.empty:
         return frame
-    frame = frame / pd.Series(cohort_size) * 100.0
     frame.index.name = "age_months"
     return frame.sort_index()

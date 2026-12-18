@@ -235,7 +235,7 @@ my_metric._output_schema = {"type": "object"}
     plugin_file = tmp_path / "valid_plugin.py"
     plugin_file.write_text(plugin_code)
 
-    meta = load_plugin(plugin_file)
+    meta = load_plugin(plugin_file, allow_untrusted=True)
     assert meta is not None
     assert meta["name"] == "loaded_plugin"
     assert len(meta["metrics"]) == 1
@@ -536,7 +536,7 @@ def test_example_concentration_hhi_loads(tmp_path: Path):
     plugin_dir.mkdir()
     shutil.copy(example_dir / "concentration_hhi.py", plugin_dir / "concentration_hhi.py")
 
-    meta = load_plugin(plugin_dir / "concentration_hhi.py")
+    meta = load_plugin(plugin_dir / "concentration_hhi.py", allow_untrusted=True)
     assert meta is not None
     assert meta["name"] == "concentration_hhi"
     assert len(meta["metrics"]) == 1
@@ -553,7 +553,7 @@ def test_example_product_profitability_loads(tmp_path: Path):
     plugin_dir.mkdir()
     shutil.copy(example_dir / "product_profitability.py", plugin_dir / "product_profitability.py")
 
-    meta = load_plugin(plugin_dir / "product_profitability.py")
+    meta = load_plugin(plugin_dir / "product_profitability.py", allow_untrusted=True)
     assert meta is not None
     assert meta["name"] == "product_profitability"
     assert len(meta["metrics"]) == 1

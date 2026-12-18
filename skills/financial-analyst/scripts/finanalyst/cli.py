@@ -981,3 +981,46 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# PEP 562: ленивое разрешение имён, импортируемых внутри функций,
+# чтобы тесты могли делать `from finanalyst.cli import _stage_plugins` и т.п.
+def __getattr__(name: str):
+    _lazy_names = {
+        "_Pipeline": "finanalyst.pipeline",
+        "_stage_ab_report": "finanalyst.pipeline.stages",
+        "_stage_ab_test": "finanalyst.pipeline.stages",
+        "_stage_cohort": "finanalyst.pipeline.stages",
+        "_stage_comparison": "finanalyst.pipeline.stages",
+        "_stage_credit_risk": "finanalyst.pipeline.stages",
+        "_stage_currency": "finanalyst.pipeline.stages",
+        "_stage_finance": "finanalyst.pipeline.stages",
+        "_stage_funnel": "finanalyst.pipeline.stages",
+        "_stage_load": "finanalyst.pipeline.stages",
+        "_stage_macro": "finanalyst.pipeline.stages",
+        "_stage_macro_tables": "finanalyst.pipeline.stages",
+        "_stage_metrics": "finanalyst.pipeline.stages",
+        "_stage_migration": "finanalyst.pipeline.stages",
+        "_stage_plugins": "finanalyst.pipeline.stages",
+        "_stage_portfolio": "finanalyst.pipeline.stages",
+        "_stage_quality": "finanalyst.pipeline.stages",
+        "_stage_regulatory": "finanalyst.pipeline.stages",
+        "_stage_scenario": "finanalyst.pipeline.stages",
+        "_stage_segmentation": "finanalyst.pipeline.stages",
+        "_stage_vintage": "finanalyst.pipeline.stages",
+        "_stage_bi_export": "finanalyst.pipeline.stages",
+        "_stage_memory_efficient": "finanalyst.pipeline.stages",
+        "_stage_insurance": "finanalyst.pipeline.stages",
+        "_stage_pension": "finanalyst.pipeline.stages",
+        "_init_metrics_payload": "finanalyst.pipeline.utils",
+        "get_audit": "finanalyst.audit",
+        "registry": "finanalyst.builtin_metrics",
+        "PipelineConfig": "finanalyst.config",
+        "merge_configs": "finanalyst.config",
+    }
+    if name in _lazy_names:
+        module = importlib.import_module(_lazy_names[name])
+        value = getattr(module, name)
+        globals()[name] = value  # кэшируем для следующих обращений
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

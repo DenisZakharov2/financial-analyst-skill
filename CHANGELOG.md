@@ -7,6 +7,16 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.0 — 2026-12-18 (результаты независимого код-ревью CodereviewFA)
+
+Применены все 5 патчей из архива `CodereviewFA/financial-analyst-skill-patches-v3.5.0/`:
+
+- **Пакет и CI:** `pyproject.toml` (все подпакеты, `schemas/*.json`, extras `security`/`mcp`), ленивые импорты (`start ~45 мс`), подкоманда `inspect`, `--json-errors`, унификация алиасов метрик (`par30`→`par_30`), wheel-тест в CI.
+- **Безопасность:** реальная очистка ПДн в streaming-режиме, защита от SQL-инъекций (`bi_integration.py`), allowlist в `SqlWriteGuard`, усиление `ExcelFormulaGuard`/`security_utils`, изоляция `env` и защита от path traversal в плагинах, починка иерархии исключений плагинов, уборка temp-каталогов в `streamlit_app.py`.
+- **Финансовая математика:** account-level LGD + maturity adjustment (Basel IRB) + векторизация + защита от `ZeroDivisionError` в `credit_risk.py`, правое цензурирование когорт, `engine.dispose()`/пустые чанки/YAML-переопределение в `postgres.py`, сортировка курсов в `currency.py`, исправление кириллического омоглифа `OVERDUE_90+`, mutable default в `regulatory.py`, фикс `UnboundLocalError` в `explain.py`.
+- **Документы:** версия 3.5.0 во всех манифестах, фикс команды установки в `AGENT.md`, опечатки (`сценарийный`→`сценарный`), синхронизация `references/`.
+- **MCP сервер:** новые модули `inspect_cmd.py` и `mcp_server.py` (FastMCP + LRU-кеш), регрессионные тесты `tests/test_review_fixes.py` (12 тестов).
+
 ## 3.4.3 — 2026-12-09 (закрытие мелочей пакета улучшений)
 
 Доводка до конца пакета `CodereviewFA/improvements-package/`:
