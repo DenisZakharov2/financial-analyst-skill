@@ -918,7 +918,14 @@ def build_full_dashboard(metrics_payload: dict, charts: dict, out_path: Path,
     import html
     from pathlib import Path
 
-    from plotly.offline import get_plotlyjs
+    try:
+        from plotly.offline import get_plotlyjs
+    except ImportError:
+        print(
+            "Для HTML-дашборда установите extra: pip install 'financial-analyst-skill[streamlit]'",
+            file=__import__("sys").stderr,
+        )
+        return None
 
     sections = metrics_payload.get("sections", {})
     headline = metrics_payload.get("headline", [])

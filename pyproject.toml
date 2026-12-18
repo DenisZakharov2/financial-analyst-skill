@@ -48,7 +48,7 @@ where = ["skills/financial-analyst/scripts"]
 include = ["finanalyst*"]
 
 [tool.setuptools.package-data]
-finanalyst = ["schemas/*.json", "references/*.json", "references/*.md"]
+finanalyst = ["schemas/*.json", "references/metric-explain.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

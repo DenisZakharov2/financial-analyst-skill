@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pandas as pd
+
 from ...cohorts import cohort_starts, retention_curves
 from ..pipeline import _Pipeline
 from ..utils import headline_row, records
@@ -23,7 +25,29 @@ def _stage_cohort(p: _Pipeline) -> None:
             "(portfolio.open_date или clients.registration_date)."
         )
         return
-    curves = retention_curves(starts, p.tables.get("portfolio"))
+
+    # Вычисляем дату среза для правого цензурирования: максимум из open_date / close_date
+    # в портфеле, либо период из finance, если указан.
+    as_of_date = None
+    portfolio = p.tables.get("portfolio")
+    if portfolio is not None and "open_date" in portfolio.columns:
+        open_dates = pd.to_datetime(portfolio["open_date"], errors="coerce").dropna()
+        close_dates = pd.to_datetime(portfolio["close_date"], errors="coerce").dropna()
+        if len(open_dates) or len(close_dates):
+            candidates = []
+            if len(open_dates):
+                candidates.append(open_dates.max())
+            if len(close_dates):
+                candidates.append(close_dates.max())
+            as_of_date = str(max(candidates).date())
+    if as_of_date is None:
+        finance = p.tables.get("finance")
+        if finance is not None and "period" in finance.columns:
+            periods = finance["period"].dropna().astype(str)
+            if len(periods):
+                as_of_date = str(periods.max())
+
+    curves = retention_curves(starts, portfolio, as_of_date=as_of_date)
     if curves.empty:
         p.warnings.append(
             "Когорты пропущены: портфель не даёт активных месяцев клиентов."
