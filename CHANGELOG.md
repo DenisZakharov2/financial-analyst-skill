@@ -7,6 +7,16 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.8 — 2026-12-18 (F, G: кэш SARIMAX, --fast-forecast)
+
+- `_sarimax_cache_key` + `_SARIMAX_CACHE`: кэш результатов SARIMAX по хэшу
+  (ряд, горизонт, сезонность, экзогены). Повторные запросы с теми же данными
+  не пересчитывают модель.
+- CLI-флаг `--fast-forecast`: только linear/ets модели, без SARIMAX и ARX.
+  Для интерактивного режима и MCP-агентов.
+- `forecast_advanced` accepts `fast_forecast` parameter; `finance.py` passes
+  `getattr(args, "fast_forecast", False)`.
+
 ## 3.5.7 — 2026-12-18 (E: streaming — колонки с downcast вместо полных строк)
 
 `_stage_load_streaming` теперь accumulating только нужные колонки (`_KEEP_COLS`) с

@@ -90,6 +90,9 @@ def build_parser() -> argparse.ArgumentParser:
                         default="legacy",
                         help="Модель прогноза: legacy — линейный тренд (по умолчанию), auto — выбор "
                              "модели на бэктесте, linear/ets/arx/sarimax — фиксированная модель")
+    parser.add_argument("--fast-forecast", action="store_true", default=False,
+                        help="Быстрый прогноз: только linear/ets, без перебора SARIMAX и ARX. "
+                             "Для интерактивного режима и MCP-агентов.")
     parser.add_argument("--forecast-intervals", action="store_true", default=True,
                         help="Считать доверительные интервалы 80%%/95%% (по умолчанию включено)")
     parser.add_argument("--no-forecast-intervals", action="store_false", dest="forecast_intervals",
