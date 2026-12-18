@@ -7,6 +7,15 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.15 — 2026-12-18 (N: декомпозиция монолитов)
+
+Разбиты монолитные модули на пакеты с подмодулями (все ≤ 900 строк на файл):
+- `finanalyst/cli.py` (1036 строк) → `finanalyst/cli/` (main, cmd_run, cmd_query, cmd_explain, cmd_validate, cmd_deck, cmd_inspect, __init__ с ре-экспортами)
+- `finanalyst/visuals/__init__.py` (977 строк) → `finanalyst/visuals/` (config.py, charts.py, dashboard.py + существующий charts.py/export.py/themes.py)
+- `finanalyst/streamlit_app.py` (1083 строк) → `finanalyst/streamlit_app/` (state, uploads, config, pipeline, components, pages, app + __init__)
+
+Обратная совместимость сохранена: все тесты импортируют из старых путей (`finanalyst.cli.main`, `finanalyst.visuals.build_dashboard`, `finanalyst.streamlit_app`), ре-экспорты работают.
+
 ## 3.5.14 — 2026-12-18 (M: schema_version во всех JSON-ответах)
 
 Все stdout-JSON ответы CLI (`--json`, `--explain --json`, `--validate --json`,
