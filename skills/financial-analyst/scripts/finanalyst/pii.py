@@ -412,7 +412,7 @@ def sanitize_tables(
         if not raw_key or len(raw_key) < 16:
             raise ValueError(
                 "Режим pii_mode=redact требует HMAC-ключ длиной не менее 16 символов. "
-                "Передайте --pii-hmac-key или установите переменную окружения FINANALYST_PII_KEY. "
+                "Установите переменную окружения FINANALYST_PII_KEY. "
                 "Рекомендуется: openssl rand -hex 32"
             )
         key_bytes = raw_key.encode("utf-8")
@@ -483,11 +483,10 @@ def sanitize_tables(
 def _resolve_hmac_key(mode: str, cli_key: str | None) -> str | None:
     """Разрешить HMAC-ключ для режима redact.
 
-    Приоритет: FINANALYST_PII_KEY > PII_HMAC_KEY > CLI-флаг (deprecated).
+    Приоритет: FINANALYST_PII_KEY > PII_HMAC_KEY.
     Для strict/off ключ не нужен — возвращает None.
     """
     import os
-    import warnings
 
     if mode != "redact":
         return None
@@ -499,19 +498,6 @@ def _resolve_hmac_key(mode: str, cli_key: str | None) -> str | None:
                 "FINANALYST_PII_KEY / PII_HMAC_KEY короче 16 символов, минимум 16"
             )
         return env_key
-
-    if cli_key:
-        warnings.warn(
-            "--pii-hmac-key устарел: используйте переменную окружения FINANALYST_PII_KEY "
-            "(или PII_HMAC_KEY). CLI-флаг будет удалён в v3.7.0.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        if len(cli_key) < 16:
-            raise ValueError(
-                "--pii-hmac-key короче 16 символов, минимум 16"
-            )
-        return cli_key
 
     raise ValueError(
         "pii-mode=redact требует FINANALYST_PII_KEY или PII_HMAC_KEY, минимум 16 символов"

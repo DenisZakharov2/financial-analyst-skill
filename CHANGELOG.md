@@ -7,6 +7,13 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.9 — 2026-12-18 (D: удалён CLI-флаг --pii-hmac-key)
+
+`--pii-hmac-key` полностью удалён из CLI (был deprecated в v3.5.3).
+- `_resolve_hmac_key()` принимает только env-переменные `FINANALYST_PII_KEY` / `PII_HMAC_KEY`
+- Все вызовы в `cli.py`, `load.py`, `memory_efficient.py` передают `None` вместо `args.pii_hmac_key`
+- Сообщения об ошибках больше не ссылаются на `--pii-hmac-key`
+
 ## 3.5.8 — 2026-12-18 (F, G: кэш SARIMAX, --fast-forecast)
 
 - `_sarimax_cache_key` + `_SARIMAX_CACHE`: кэш результатов SARIMAX по хэшу

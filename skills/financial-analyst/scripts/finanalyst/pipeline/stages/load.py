@@ -112,7 +112,7 @@ def _stage_load_streaming(p: _Pipeline) -> None:
         raise ValueError("chunksize не может быть None")
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
-    hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+    hmac_key = _resolve_hmac_key(pii_mode, None)
 
     for chunk_tables in load_tables_streaming(p.data_dir, chunksize, skip_patterns=skip_patterns):
         # Excel-таблицы core отдаёт один раз — в первом чанке.
@@ -254,7 +254,7 @@ def _stage_load_files(p: _Pipeline) -> None:
     # --- PII sanitization (before quality gates) ---
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
-    hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+    hmac_key = _resolve_hmac_key(pii_mode, None)
     if pii_mode != "off":
         tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
         if pii_report.get("pii_found"):
@@ -337,7 +337,7 @@ def _stage_load_postgres(p: _Pipeline) -> None:
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
     if pii_mode != "off":
-        hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+        hmac_key = _resolve_hmac_key(pii_mode, None)
         tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
         if pii_report.get("pii_found"):
             if pii_mode == "strict":
@@ -422,7 +422,7 @@ def _stage_load_postgres_streaming(p: _Pipeline) -> None:
             pii_mode = getattr(args, "pii_mode", "strict")
             p.pii_mode = pii_mode
             if pii_mode != "off":
-                hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+                hmac_key = _resolve_hmac_key(pii_mode, None)
                 chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode, secret_key=hmac_key)
                 if pii_report.get("pii_found"):
                     if pii_mode == "strict":

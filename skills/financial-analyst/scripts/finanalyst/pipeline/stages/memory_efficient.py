@@ -39,7 +39,7 @@ def _stage_memory_efficient(p: _Pipeline) -> None:
                         f"Контроль качества ПДн не пройден в streaming: обнаружены ПДн в {details}"
                     )
                 # Режим redact: реально удаляем ПДн-колонки и псевдонимизируем ключи во временный каталог
-                hmac_key = _resolve_hmac_key(pii_mode, getattr(p.args, "pii_hmac_key", None))
+                hmac_key = _resolve_hmac_key(pii_mode, None)
                 temp_ctx = tempfile.TemporaryDirectory(prefix="finanalyst_streaming_redacted_")
                 effective_data_dir = Path(temp_ctx.name)
                 raw_tables = load_tables(p.data_dir)
