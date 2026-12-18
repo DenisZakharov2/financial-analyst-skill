@@ -118,6 +118,24 @@ def main() -> int:
             print(f"  - {error}")
         return 1
 
+    # Проверка побайтового совпадения metric-explain.json между
+    # skills/financial-analyst/references/ и scripts/finanalyst/references/
+    # (копия для wheel). Дубли должны быть одинаковы, иначе explain --list
+    # будет показывать разные формулы в зависимости от способа установки.
+    ref_json = SKILL_DIR / "references" / "metric-explain.json"
+    wheel_json = SKILL_DIR / "scripts" / "finanalyst" / "references" / "metric-explain.json"
+    if ref_json.exists() and wheel_json.exists():
+        if ref_json.read_bytes() != wheel_json.read_bytes():
+            errors.append(
+                "metric-explain.json: копии в references/ и scripts/finanalyst/references/ "
+                "различаются — синхронизировать файлы"
+            )
+    elif ref_json.exists() != wheel_json.exists():
+        errors.append(
+            "metric-explain.json: присутствует только в одном из двух каталогов "
+            "(references/ или scripts/finanalyst/references/)"
+        )
+
     print(f"OK: {meta['name']} {meta['version']}, description {len(description)} символов, "
           f"ссылки и пути в порядке.")
     return 0

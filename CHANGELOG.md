@@ -7,6 +7,14 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.6 — 2026-12-18 (A, B, C: когорты, as_of-date, metric-explain.json проверка)
+
+- CLI-флаг `--as-of-date` для переопределения даты среза когорт (правое цензурирование)
+- `_stage_cohort` использует `--as-of-date` с фоллбеком на автоматический расчёт
+- Регрессионный тест `test_cohort_as_of_date_right_censoring` в `test_cli_extensions.py`
+- `check_skill.py`: проверка побайтового совпадения `metric-explain.json` между
+  `skills/financial-analyst/references/` и `scripts/finanalyst/references/`
+
 ## 3.5.5 — 2026-12-18 (MCP-тесты в CI)
 
 - `tests/test_mcp_server.py` — 14 тестов для всех 5 MCP-инструментов:

@@ -26,26 +26,31 @@ def _stage_cohort(p: _Pipeline) -> None:
         )
         return
 
-    # Вычисляем дату среза для правого цензурирования: максимум из open_date / close_date
-    # в портфеле, либо период из finance, если указан.
-    as_of_date = None
     portfolio = p.tables.get("portfolio")
-    if portfolio is not None and "open_date" in portfolio.columns:
-        open_dates = pd.to_datetime(portfolio["open_date"], errors="coerce").dropna()
-        close_dates = pd.to_datetime(portfolio["close_date"], errors="coerce").dropna()
-        if len(open_dates) or len(close_dates):
-            candidates = []
-            if len(open_dates):
-                candidates.append(open_dates.max())
-            if len(close_dates):
-                candidates.append(close_dates.max())
-            as_of_date = str(max(candidates).date())
-    if as_of_date is None:
-        finance = p.tables.get("finance")
-        if finance is not None and "period" in finance.columns:
-            periods = finance["period"].dropna().astype(str)
-            if len(periods):
-                as_of_date = str(periods.max())
+
+    # Дата среза для правого цензурирования: CLI-флаг --as-of-date имеет приоритет,
+    # иначе вычисляем автоматически из portfolio.open_date / close_date или finance.period.
+    cli_as_of = getattr(p.args, "as_of_date", None)
+    if cli_as_of is not None:
+        as_of_date = cli_as_of
+    else:
+        as_of_date = None
+        if portfolio is not None and "open_date" in portfolio.columns:
+            open_dates = pd.to_datetime(portfolio["open_date"], errors="coerce").dropna()
+            close_dates = pd.to_datetime(portfolio["close_date"], errors="coerce").dropna()
+            if len(open_dates) or len(close_dates):
+                candidates = []
+                if len(open_dates):
+                    candidates.append(open_dates.max())
+                if len(close_dates):
+                    candidates.append(close_dates.max())
+                as_of_date = str(max(candidates).date())
+        if as_of_date is None:
+            finance = p.tables.get("finance")
+            if finance is not None and "period" in finance.columns:
+                periods = finance["period"].dropna().astype(str)
+                if len(periods):
+                    as_of_date = str(periods.max())
 
     curves = retention_curves(starts, portfolio, as_of_date=as_of_date)
     if curves.empty:

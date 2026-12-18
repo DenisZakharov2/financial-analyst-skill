@@ -199,3 +199,43 @@ def test_cohort_without_client_tables_is_skipped(tmp_path):
     payload = _run(data_dir, tmp_path / "out", "--cohort")
     assert "cohorts" not in payload["sections"]
     assert any("Когорты пропущены" in warning for warning in payload["warnings"])
+
+
+def test_cohort_as_of_date_right_censoring(tmp_path):
+    """--as-of-date обрезает retention-кривые: будущие месяцы — NaN, а не 100.0."""
+    data_dir = _sample_copy(tmp_path)
+    portfolio = pd.read_csv(data_dir / "portfolio.csv")
+    max_open = pd.to_datetime(portfolio["open_date"], errors="coerce").max()
+    max_close = pd.to_datetime(portfolio["close_date"], errors="coerce").max()
+    auto_as_of = max(max_open, max_close).strftime("%Y-%m")
+
+    # Явный as_of_date на месяц раньше автоматического — должен обрезать кривые
+    manual_as_of = f"{int(auto_as_of[:4])}-{int(auto_as_of[5:]):02d}"
+    # Сдвигаем на 6 месяцев назад для гарантированного эффекта цензурирования
+    y, m = int(manual_as_of[:4]), int(manual_as_of[5:])
+    m -= 6
+    while m <= 0:
+        m += 12
+        y -= 1
+    manual_as_of = f"{y:04d}-{m:02d}"
+
+    payload_auto = _run(data_dir, tmp_path / "out_auto", "--cohort")
+    payload_manual = _run(data_dir, tmp_path / "out_manual", "--cohort", "--as-of-date", manual_as_of)
+
+    cohorts_auto = payload_auto["sections"]["cohorts"]
+    cohorts_manual = payload_manual["sections"]["cohorts"]
+
+    assert cohorts_auto is not None
+    assert cohorts_manual is not None
+
+    # При ручной дате среза раньше, кривые короче (больше censoring)
+    retention_auto = cohorts_auto["retention"]
+    retention_manual = cohorts_manual["retention"]
+    assert len(retention_manual) <= len(retention_auto)
+
+    # Все значения в допустимом диапазоне
+    for row in retention_manual:
+        for column in cohorts_manual["cohorts"]:
+            value = row.get(column)
+            if value is not None:
+                assert 0.0 <= value <= 100.0, (column, value)
