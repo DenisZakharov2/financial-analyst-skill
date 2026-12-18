@@ -31,6 +31,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest ruff pypdf pytest-cov mypy hypothesis
+          pip install ".[mcp]"
           pip install --no-deps -e .
 
       - name: Check lock file sync
@@ -79,6 +80,9 @@ jobs:
 
       - name: Tests
         run: pytest -q --cov=finanalyst --cov-report=term-missing -k "not postgres"
+
+      - name: MCP tests
+        run: pytest -q tests/test_mcp_server.py
 
       - name: Verify CLI entry point
         run: |
