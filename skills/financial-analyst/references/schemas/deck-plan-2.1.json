@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finanalyst.local/schemas/deck-plan-2.1.json",
+  "title": "Financial Analyst Deck Plan v2.1",
+  "type": "object",
+  "required": ["version", "slides"],
+  "properties": {
+    "version": { "const": "2.1" },
+    "title": { "type": "string" },
+    "message": { "type": "string" },
+    "audience": { "enum": ["executive", "keynote", "balanced", "board"] },
+    "framework": { "enum": ["scqa", "reveal", "backup", "macro-micro-atomic", "pyramid", "custom"] },
+    "auto_generated": { "type": "boolean" },
+    "quality_score": { "type": "number", "minimum": 0, "maximum": 100 },
+    "slides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["headline"],
+        "properties": {
+          "headline": { "type": "string", "minLength": 3 },
+          "kind": {
+            "enum": [
+              "title", "agenda", "kpi", "chart", "table", "bullets",
+              "insights", "comparison", "waterfall", "recommendation",
+              "appendix", "two_column", "quote"
+            ]
+          },
+          "layout": { "enum": ["full", "left_chart", "right_chart", "split", "cards"] },
+          "section": { "type": "string" },
+          "chart": { "type": "string" },
+          "bullets": { "type": "array", "items": { "type": "string" }, "maxItems": 5 },
+          "insight": { "type": "string" },
+          "note": { "type": "string" },
+          "source": { "type": "string" },
+          "appendix": { "type": "boolean" },
+          "emphasis": { "enum": ["normal", "high", "warning", "positive"] },
+          "action": { "type": "string" }
+        }
+      }
+    }
+  }
+}

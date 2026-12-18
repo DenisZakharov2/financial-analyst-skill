@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://finanalyst.local/schemas/metric-explain-1.0.json",
+  "title": "Financial Analyst Metric Explain Catalog v1.0",
+  "description": "Каталог метрик для команды explain: формула, зерно, числитель, знаменатель, краевые случаи, ссылка на контракт.",
+  "metrics": {
+    "par30": {
+      "title": "PAR 30 (Портфель с просрочкой 30+ дней)",
+      "formula": "Сумма остатков с DPD ≥ 30 / Общая сумма остатков портфеля",
+      "grain": "портфель на отчётную дату",
+      "numerator": "sum(balance where dpd >= 30)",
+      "denominator": "sum(balance)",
+      "unit": "%",
+      "edge_cases": [
+        "Пустой портфель → null",
+        "Общий баланс = 0 → null",
+        "Отрицательные остатки исключаются"
+      ],
+      "see_also": ["par60", "par90", "npl"],
+      "contract_link": "references/metric-contracts.md#par30_pct"
+    },
+    "par60": {
+      "title": "PAR 60 (Портфель с просрочкой 60+ дней)",
+      "formula": "Сумма остатков с DPD ≥ 60 / Общая сумма остатков портфеля",
+      "grain": "портфель на отчётную дату",
+      "numerator": "sum(balance where dpd >= 60)",
+      "denominator": "sum(balance)",
+      "unit": "%",
+      "edge_cases": [
+        "Пустой портфель → null",
+        "Общий баланс = 0 → null"
+      ],
+      "see_also": ["par30", "par90", "npl"],
+      "contract_link": "references/metric-contracts.md#par60_pct"
+    },
+    "par90": {
+      "title": "PAR 90 (Портфель с просрочкой 90+ дней)",
+      "formula": "Сумма остатков с DPD ≥ 90 / Общая сумма остатков портфеля",
+      "grain": "портфель на отчётную дату",
+      "numerator": "sum(balance where dpd >= 90)",
+      "denominator": "sum(balance)",
+      "unit": "%",
+      "edge_cases": [
+        "Пустой портфель → null",
+        "Общий баланс = 0 → null"
+      ],
+      "see_also": ["par30", "par60", "npl"],
+      "contract_link": "references/metric-contracts.md#par90_pct"
+    },
+    "nim": {
+      "title": "NIM (Чистый процентный маржин)",
+      "formula": "(Процентные доходы − Процентные расходы) / Средние активы × 12 / число месяцев",
+      "grain": "портфель на снимок",
+      "numerator": "(interest_income − interest_expense) × 12 / months",
+      "denominator": "sum(balance)",
+      "unit": "%",
+      "edge_cases": [
+        "Баланс = 0 → null",
+        "Нет колонок доходов/расходов → 0 с пометкой"
+      ],
+      "see_also": ["revenue", "margin_pct"],
+      "contract_link": "references/metric-contracts.md#nim_pct"
+    },
+    "cac": {
+      "title": "CAC (Стоимость привлечения клиента)",
+      "formula": "Расходы на маркетинг / Количество новых клиентов за период",
+      "grain": "клиент × месяц",
+      "numerator": "marketing_cost",
+      "denominator": "count(new_clients)",
+      "unit": "валюта",
+      "edge_cases": [
+        "Нет marketing_cost → null",
+        "Новых клиентов = 0 → null"
+      ],
+      "see_also": ["arpu", "ltv_cac", "payback_months"],
+      "contract_link": "references/metric-contracts.md#cac"
+    },
+    "arpu": {
+      "title": "ARPU (Средняя выручка на пользователя)",
+      "formula": "Выручка / (Активные клиенты × Месяцы)",
+      "grain": "клиент × месяц",
+      "numerator": "revenue",
+      "denominator": "active_clients × months",
+      "unit": "валюта",
+      "edge_cases": [
+        "Клиентов = 0 → null",
+        "Нет выручки → 0"
+      ],
+      "see_also": ["cac", "ltv_gross", "ltv_cac"],
+      "contract_link": "references/metric-contracts.md#arpu"
+    },
+    "ltv_gross": {
+      "title": "LTV Gross (Жизненная ценность клиента, валовая)",
+      "formula": "ARPU × Валовая маржа × Срок жизни клиента (месяцев)",
+      "grain": "клиент",
+      "numerator": "ARPU × margin_pct × lifetime_months",
+      "denominator": "—",
+      "unit": "валюта",
+      "edge_cases": [
+        "Нет ARPU → null",
+        "Срок жизни не задан → используется дефолт 24 месяца"
+      ],
+      "see_also": ["ltv_net", "ltv_cac", "cac"],
+      "contract_link": "references/metric-contracts.md#ltv_gross"
+    },
+    "ltv_net": {
+      "title": "LTV Net (Жизненная ценность клиента, чистая)",
+      "formula": "LTV Gross − расходы на обслуживание клиента",
+      "grain": "клиент",
+      "numerator": "LTV Gross − servicing_cost",
+      "denominator": "—",
+      "unit": "валюта",
+      "edge_cases": [
+        "Нет LTV Gross → null",
+        "Нет данных о расходах → LTV Gross"
+      ],
+      "see_also": ["ltv_gross", "ltv_cac"],
+      "contract_link": "references/metric-contracts.md#ltv_gross"
+    },
+    "ltv_cac": {
+      "title": "LTV / CAC (Соотношение ценности к стоимости привлечения)",
+      "formula": "LTV Gross / CAC",
+      "grain": "клиент",
+      "numerator": "ltv_gross",
+      "denominator": "cac",
+      "unit": "коэффициент",
+      "edge_cases": [
+        "CAC = 0 → null",
+        "LTV Gross = null → null"
+      ],
+      "see_also": ["cac", "ltv_gross", "payback_months"],
+      "contract_link": "references/metric-contracts.md#ltv_cac"
+    },
+    "payback_months": {
+      "title": "Окупаемость CAC (месяцев)",
+      "formula": "CAC / (ARPU × Валовая маржа)",
+      "grain": "клиент",
+      "numerator": "cac",
+      "denominator": "ARPU × margin_pct",
+      "unit": "месяцы",
+      "edge_cases": [
+        "Маржа = 0 → null",
+        "CAC = null → null"
+      ],
+      "see_also": ["cac", "arpu", "ltv_cac"],
+      "contract_link": "references/metric-contracts.md#payback_months"
+    },
+    "revenue": {
+      "title": "Выручка",
+      "formula": "Проценты + Комиссии + Премии",
+      "grain": "период × продукт",
+      "numerator": "interest_income + fee_income + premium",
+      "denominator": "—",
+      "unit": "руб.",
+      "edge_cases": [
+        "Нет колонок доходов → 0 с пометкой"
+      ],
+      "see_also": ["gross_margin", "contribution", "nim"],
+      "contract_link": "references/metric-contracts.md#revenue"
+    },
+    "gross_margin": {
+      "title": "Валовая маржа",
+      "formula": "Выручка − Фондирование − Резервы",
+      "grain": "период × продукт",
+      "numerator": "revenue − funding − provisions",
+      "denominator": "—",
+      "unit": "руб.",
+      "edge_cases": [
+        "Нет выручки → 0"
+      ],
+      "see_also": ["revenue", "margin_pct", "contribution"],
+      "contract_link": "references/metric-contracts.md#gross_margin"
+    },
+    "margin_pct": {
+      "title": "Маржа, %",
+      "formula": "Валовая маржа / Выручка",
+      "grain": "период × продукт",
+      "numerator": "gross_margin",
+      "denominator": "revenue",
+      "unit": "%",
+      "edge_cases": [
+        "Выручка = 0 → null"
+      ],
+      "see_also": ["revenue", "gross_margin", "nim"],
+      "contract_link": "references/metric-contracts.md#margin_pct"
+    },
+    "contribution": {
+      "title": "Contribution (Вклад в покрытие)",
+      "formula": "Валовая маржа − Операционные расходы (OPEX)",
+      "grain": "период × продукт",
+      "numerator": "gross_margin − opex",
+      "denominator": "—",
+      "unit": "руб.",
+      "edge_cases": [
+        "Нет OPEX → валовая маржа"
+      ],
+      "see_also": ["gross_margin", "revenue"],
+      "contract_link": "references/metric-contracts.md#contribution"
+    },
+    "funnel_conversion": {
+      "title": "Конверсия воронки",
+      "formula": "Клиенты на этапе i / Клиенты на этапе 1 (лид)",
+      "grain": "этап воронки",
+      "numerator": "reached_i",
+      "denominator": "reached_1",
+      "unit": "%",
+      "edge_cases": [
+        "Нет заявок → null",
+        "reached_1 = 0 → null"
+      ],
+      "see_also": ["stage_pct", "from_start_pct"],
+      "contract_link": "references/metric-contracts.md#from_start_pct"
+    },
+    "tat_median": {
+      "title": "TAT Медиана (p50)",
+      "formula": "Медиана (event_date_{i+1} − event_date_i) в сутках для смежных переходов",
+      "grain": "переход воронки",
+      "numerator": "медиана разности дат",
+      "denominator": "—",
+      "unit": "дни",
+      "edge_cases": [
+        "Нет завершённых переходов → null",
+        "Пропуск этапа → в skipped_transitions"
+      ],
+      "see_also": ["tat_p90", "sla_compliance_pct"],
+      "contract_link": "references/metric-contracts.md#tat_median_p50_days"
+    },
+    "sla_compliance_pct": {
+      "title": "SLA соблюдение, %",
+      "formula": "Переходы с TAT ≤ порог / Все переходы этапа",
+      "grain": "переход воронки",
+      "numerator": "count(tat_days ≤ sla_threshold)",
+      "denominator": "все смежные переходы",
+      "unit": "%",
+      "edge_cases": [
+        "Переходов = 0 → null"
+      ],
+      "see_also": ["tat_median", "tat_p90"],
+      "contract_link": "references/metric-contracts.md#sla_compliance_pct"
+    },
+    "seasonal_index": {
+      "title": "Сезонный индекс",
+      "formula": "Медиана отклонения от центрированного тренда по месяцу/кварталу",
+      "grain": "месяц / квартал",
+      "numerator": "медиана отклонения",
+      "denominator": "среднее индексов по циклу",
+      "unit": "%",
+      "edge_cases": [
+        "< 2P точек → не строится",
+        "y_t ≤ 0 → аддитивная модель"
+      ],
+      "see_also": ["strength_seasonal", "z_score"],
+      "contract_link": "references/metric-contracts.md#seasonal_index"
+    },
+    "z_score": {
+      "title": "Робастный Z-score",
+      "formula": "Медианное отклонение от медианы / MAD (при n < 50) или σ (при n ≥ 50)",
+      "grain": "серия",
+      "numerator": "|x − медиана|",
+      "denominator": "MAD или σ",
+      "unit": "коэффициент",
+      "edge_cases": [
+        "n < 3 → null",
+        "MAD = 0 → Z по σ",
+        "Константная серия → Z = 0"
+      ],
+      "see_also": ["anomaly", "seasonal_index"],
+      "contract_link": "references/metric-contracts.md#z_score"
+    },
+    "mae": {
+      "title": "MAE (Средняя абсолютная ошибка)",
+      "formula": "Среднее |факт − прогноз| на бэктесте",
+      "grain": "ряд",
+      "numerator": "sum(|actual − predicted|)",
+      "denominator": "count",
+      "unit": "единицы ряда",
+      "edge_cases": [
+        "< 3 периодов → прогноза нет"
+      ],
+      "see_also": ["rmse", "smape_pct", "mase"],
+      "contract_link": "references/metric-contracts.md#mae"
+    },
+    "smape_pct": {
+      "title": "sMAPE, %",
+      "formula": "2 × |факт − прогноз| / (|факт| + |прогноз|)",
+      "grain": "ряд",
+      "numerator": "2 × |actual − predicted|",
+      "denominator": "|actual| + |predicted|",
+      "unit": "%",
+      "edge_cases": [
+        "Оба = 0 → точка исключается",
+        "Нет валидных точек → null"
+      ],
+      "see_also": ["mae", "mape_pct", "mase"],
+      "contract_link": "references/metric-contracts.md#smape_pct"
+    },
+    "written_loss_ratio": {
+      "title": "Written Loss Ratio (Убытость по выписанным премиям)",
+      "formula": "Сумма убытков / Сумма премий",
+      "grain": "портфель полисов",
+      "numerator": "sum(claim_amount)",
+      "denominator": "sum(premium)",
+      "unit": "%",
+      "edge_cases": [
+        "Нет полисов → null",
+        "Нет убытков → null"
+      ],
+      "see_also": ["combined_ratio", "frequency", "severity"],
+      "contract_link": "references/metric-contracts.md#written_loss_ratio"
+    },
+    "frequency": {
+      "title": "Частота страховых случаев",
+      "formula": "Число случаев / Число полисов",
+      "grain": "полис",
+      "numerator": "count(claim_id > 0)",
+      "denominator": "count(policies)",
+      "unit": "%",
+      "edge_cases": [
+        "Нет полисов → null",
+        "Нет claim_amount → null"
+      ],
+      "see_also": ["severity", "written_loss_ratio"],
+      "contract_link": "references/metric-contracts.md#frequency"
+    },
+    "severity": {
+      "title": "Средняя выплата (Severity)",
+      "formula": "Сумма claim_amount / Число случаев",
+      "grain": "случай",
+      "numerator": "sum(claim_amount)",
+      "denominator": "count(claims)",
+      "unit": "руб.",
+      "edge_cases": [
+        "Случаев = 0 → null"
+      ],
+      "see_also": ["frequency", "written_loss_ratio"],
+      "contract_link": "references/metric-contracts.md#severity"
+    },
+    "period_return": {
+      "title": "Доходность портфеля НПФ",
+      "formula": "(Конечная стоимость / Начальная стоимость) − 1",
+      "grain": "портфель НПФ",
+      "numerator": "end_value − start_value",
+      "denominator": "start_value",
+      "unit": "%",
+      "edge_cases": [
+        "Периодов < 2 → null",
+        "Начальная стоимость = 0 → null"
+      ],
+      "see_also": ["sharpe_ratio", "volatility", "tracking_error"],
+      "contract_link": "references/metric-contracts.md#period_return"
+    },
+    "sharpe_ratio": {
+      "title": "Коэффициент Шарпа",
+      "formula": "Средняя доходность / Волатильность × √периодов в году",
+      "grain": "портфель НПФ",
+      "numerator": "mean(returns)",
+      "denominator": "std(returns)",
+      "unit": "коэффициент",
+      "edge_cases": [
+        "Волатильность = 0 → отказ (не деление на ноль)",
+        "Периодов < 2 → null"
+      ],
+      "see_also": ["period_return", "volatility", "tracking_error"],
+      "contract_link": "references/metric-contracts.md#sharpe_ratio"
+    }
+  }
+}
