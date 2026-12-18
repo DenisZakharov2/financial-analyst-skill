@@ -7,6 +7,15 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.14 — 2026-12-18 (M: schema_version во всех JSON-ответах)
+
+Все stdout-JSON ответы CLI (`--json`, `--explain --json`, `--validate --json`,
+`--json-errors`) и все MCP-инструменты (`tool_inspect_dataset`, `tool_explain_metric`,
+`tool_query_metric`, `tool_run_analysis`, `tool_score_deck_plan`, `tool_run_scenario`,
+`tool_explain_variance`, ресурсы `resource_metric_explain`, `resource_metric_contracts`)
+теперь оборачиваются в единую схему через `json_response()` с полем `schema_version = "1.0"`.
+Ошибки тоже получают `schema_version`. Единый импорт из `pipeline.utils`.
+
 ## 3.5.13 — 2026-12-18 (K: новые MCP-инструменты run_scenario, explain_variance)
 
 В `mcp_server.py` добавлены два инструмента:
