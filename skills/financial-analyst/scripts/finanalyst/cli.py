@@ -147,6 +147,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Режим обработки ПДн: strict (блокировать), redact (удалять колонки + HMAC), off (без проверки)")
     parser.add_argument("--chunksize", type=int, default=None, metavar="N",
                         help="Размер чанка для стримингового чтения CSV (None = полная загрузка). Включает streaming-режим для больших выгрузок.")
+    parser.add_argument("--drift-row-threshold", type=float, default=0.20, metavar="0.0-1.0",
+                        help="Порог относительного изменения числа строк для Data Drift Gate (по умолчанию 0.20 = 20%%)")
+    parser.add_argument("--drift-null-threshold", type=float, default=0.10, metavar="0.0-1.0",
+                        help="Порог изменения доли пропусков по колонке для Data Drift Gate (по умолчанию 0.10 = 10 пп)")
     parser.add_argument("--plugins-dir", type=Path, action="append", default=None, metavar="PATH",
                         help="Каталог с пользовательскими плагинами метрик (можно указать несколько раз)")
     parser.add_argument("--plugins-v2-only", action="store_true", default=True,

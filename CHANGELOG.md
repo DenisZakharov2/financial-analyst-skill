@@ -7,6 +7,19 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.12 — 2026-12-18 (J: Data Drift Gate)
+
+Новый модуль `metrics/drift.py`:
+- `capture_data_profile(tables)` — профиль таблиц (строки, колонки, доли пропусков)
+- `compare_profiles(prev, curr, ...)` — сравнение с предыдущим прогоном
+- `data_drift_gate(...)` — полный цикл с порогами изменения строк и пропусков
+
+`_stage_metrics` теперь:
+- пишет `data_profile` в `run_manifest.json`
+- при запуске ищет предыдущий `run_manifest.json` в соседних директориях
+- при обнаружении дрифта добавляет предупреждение в `p.warnings`
+- CLI-флаги `--drift-row-threshold` (по умолчанию 0.20) и `--drift-null-threshold` (по умолчанию 0.10)
+
 ## 3.5.11 — 2026-12-18 (I: стресс-тестирование с макросвязкой)
 
 Новые функции в `credit_risk.py`:

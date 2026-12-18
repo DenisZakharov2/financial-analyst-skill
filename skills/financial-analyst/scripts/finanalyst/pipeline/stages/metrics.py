@@ -74,6 +74,13 @@ def _stage_metrics(p: _Pipeline) -> None:
         "metrics": [],
     }
 
+    # Профиль данных для Data Drift Gate (сравнение с предыдущим прогоном)
+    try:
+        from ...metrics.drift import capture_data_profile
+        manifest["data_profile"] = capture_data_profile(p.tables)
+    except Exception:  # noqa: BLE001
+        manifest["data_profile"] = {}
+
     # Собираем metric_id со статусами из sections (формат MetricResult 3.0: секции имеют ключ "metrics")
     for section_name, _, _ in p.sections:
         section = p.metrics_payload.get("sections", {}).get(section_name, {})
@@ -109,3 +116,36 @@ def _stage_metrics(p: _Pipeline) -> None:
         index=False,
         encoding="utf-8-sig",
     )
+
+    # --- Data Drift Gate: сравнить с предыдущим run_manifest.json ---
+    try:
+        from ...metrics.drift import data_drift_gate
+        prev_manifest_path = None
+        # Ищем самый свежий run_manifest.json в соседних директориях out_dir
+        out_parent = p.out_dir.parent
+        if out_parent.exists():
+            candidates = sorted(
+                out_parent.glob("*/run_manifest.json"),
+                key=lambda pth: pth.stat().st_mtime,
+                reverse=True,
+            )
+            # Исключаем текущий run_manifest (если уже записан)
+            current = p.out_dir / "run_manifest.json"
+            candidates = [c for c in candidates if c.resolve() != current.resolve()]
+            if candidates:
+                prev_manifest_path = candidates[0]
+        if prev_manifest_path is not None:
+            prev_manifest = json.loads(prev_manifest_path.read_text(encoding="utf-8"))
+            drift_result = data_drift_gate(
+                p.tables,
+                prev_manifest,
+                row_change_threshold=getattr(p.args, "drift_row_threshold", 0.20),
+                null_change_threshold=getattr(p.args, "drift_null_threshold", 0.10),
+            )
+            if drift_result["drift_detected"]:
+                p.warnings.append(
+                    f"DATA DRIFT ({drift_result['drift_level']}): {drift_result['summary'][:200]}"
+                )
+            p.metrics_payload["data_drift"] = drift_result
+    except Exception:  # noqa: BLE001
+        pass
