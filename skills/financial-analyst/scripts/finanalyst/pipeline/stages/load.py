@@ -76,7 +76,28 @@ def _stage_load_streaming(p: _Pipeline) -> None:
     # Теперь итеративно читаем CSV чанками и агрегируем
     # normalize_periods уже импортирован на уровне модуля
 
-    # Агрегаторы: собираем данные для финального расчёта
+    # Агрегаторы: собираем только нужные колонки с downcast типов,
+    # чтобы пиковая память при streaming не превышала ~1.5× размер датасета
+    # (вместо 2–3× при хранении всех колонок + pd.concat).
+    _KEEP_COLS = {
+        "portfolio": ["account_id", "client_id", "product_code", "open_date",
+                      "close_date", "balance", "limit_amount", "currency",
+                      "status", "dpd", "par_bucket"],
+        "funnel_events": ["event_id", "application_id", "client_id",
+                          "product_code", "channel", "stage",
+                          "event_date", "campaign_id"],
+        "finance": ["period", "product_code", "interest_income", "fee_income",
+                    "premium", "funding_cost", "reserve_expense", "opex",
+                    "tax", "marketing_cost", "revenue"],
+        "clients": ["client_id", "segment", "region", "acquisition_channel",
+                    "registration_date", "age", "gender"],
+        "products": ["product_code", "product_type", "product_name",
+                     "interest_rate", "tariff", "cost_of_funds", "reserve_rate"],
+        "sales": ["application_id", "client_id", "product_code", "channel",
+                  "manager_id", "application_date", "funnel_stage",
+                  "stage_date", "result", "amount", "premium"],
+    }
+
     agg_portfolio: list[pd.DataFrame] = []
     agg_funnel: list[pd.DataFrame] = []
     agg_finance: list[pd.DataFrame] = []
@@ -112,34 +133,37 @@ def _stage_load_streaming(p: _Pipeline) -> None:
                     f"псевдонимы={pii_report['pseudonymized_columns']}"
                 )
 
-        # Накапливаем таблицы для агрегации
+        # Накапливаем только нужные колонки с downcast типов
         for key, df in chunk_tables.items():
+            if key not in _KEEP_COLS:
+                continue
+            keep = [c for c in _KEEP_COLS[key] if c in df.columns]
+            if not keep:
+                continue
+            sub = df[keep].copy()
+            # Downcast числовых колонок для экономии памяти (только целые — float64 оставляем,
+            # иначе теряется точность финансовых расчётов)
+            for c in sub.columns:
+                if sub[c].dtype == "int64":
+                    sub[c] = pd.to_numeric(sub[c], downcast="integer")
             if key == "portfolio" or key == "accounts":
-                if "balance" in df.columns:
-                    agg_portfolio.append(df)
+                agg_portfolio.append(sub)
             elif key == "funnel_events" or key == "funnel":
-                if "stage" in df.columns or "funnel_stage" in df.columns:
-                    agg_funnel.append(df)
+                agg_funnel.append(sub)
             elif key == "finance":
-                if "period" in df.columns:
-                    agg_finance.append(df)
+                agg_finance.append(sub)
             elif key == "clients":
-                agg_clients.append(df)
+                agg_clients.append(sub)
             elif key == "products":
-                agg_products.append(df)
+                agg_products.append(sub)
             elif key == "sales" or key == "applications":
-                agg_sales.append(df)
-            elif key == "macro_survey":
-                # macro_survey из Excel уже в excel_tables, но может быть и в CSV
-                pass
+                agg_sales.append(sub)
 
         total_chunks += 1
 
     p.notes.append(f"Обработано чанков: {total_chunks}")
 
     # Теперь объединяем накопленные таблицы и считаем метрики
-    # Для streaming-режима собираем полные таблицы (они уже в памяти после конкатенации)
-    # но только те, что нужны для метрик
     tables: dict[str, pd.DataFrame] = {}
 
     if agg_portfolio:
