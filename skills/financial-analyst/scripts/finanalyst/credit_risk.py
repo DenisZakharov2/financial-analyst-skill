@@ -254,3 +254,170 @@ def credit_risk_summary_frame(result: dict) -> pd.DataFrame:
         {"Метрика": "Требование к капиталу (8%)", "Значение": f"{port['capital_requirement']:,.0f}", "Ед.": "руб."},
     ]
     return pd.DataFrame(rows)
+
+
+# =====================================================================
+# Стресс-тестирование с макросвязкой (пункт I бэклога v4.0)
+# =====================================================================
+
+@dataclass
+class MacroShockConfig:
+    """Макроэкономический шок для стресс-тестирования кредитного риска.
+
+    Связь с кредитными метриками через мультипликаторы:
+    - Повышение ключевой ставки ЦБ -> рост PD (заёмщики сложнее обслуживают долг)
+    - Повышение инфляции -> рост PD и LGD (снижение реальных доходов и залогов)
+    - Повышение безработицы -> рост PD (потеря дохода заёмщиков)
+    """
+
+    key_rate_change_bp: float = 0.0       # изменение ключевой ставки, б.п.
+    inflation_change_pct: float = 0.0     # изменение инфляции, процентных пунктов
+    unemployment_change_pct: float = 0.0  # изменение безработицы, процентных пунктов
+
+    # Мультипликаторы на единицу изменения (настраиваются под портфель)
+    pd_key_rate_multiplier_per_100bp: float = 0.15   # +100 б.п. -> +15% к PD
+    pd_inflation_multiplier_per_1pct: float = 0.10   # +1 пп инфляции -> +10% к PD
+    pd_unemployment_multiplier_per_1pct: float = 0.20 # +1 пп безработицы -> +20% к PD
+    lgd_inflation_multiplier_per_1pct: float = 0.05   # +1 пп инфляции -> +5% к LGD
+
+    @property
+    def pd_multiplier(self) -> float:
+        """Итоговый мультипликатор PD от всех макрофакторов."""
+        m = 1.0
+        m *= 1.0 + (self.key_rate_change_bp / 100.0) * self.pd_key_rate_multiplier_per_100bp
+        m *= 1.0 + self.inflation_change_pct * self.pd_inflation_multiplier_per_1pct
+        m *= 1.0 + self.unemployment_change_pct * self.pd_unemployment_multiplier_per_1pct
+        return max(m, 0.0)
+
+    @property
+    def lgd_multiplier(self) -> float:
+        """Итоговый мультипликатор LGD от макрофакторов."""
+        m = 1.0 + self.inflation_change_pct * self.lgd_inflation_multiplier_per_1pct
+        return max(m, 0.0)
+
+
+def stress_test_credit_risk(
+    portfolio: pd.DataFrame,
+    config: CreditRiskConfig | None = None,
+    macro_shock: MacroShockConfig | None = None,
+) -> dict:
+    """Стресс-тест кредитного риска с макроэкономическими шоками.
+
+    Применяет мультипликаторы к PD и LGD на основе макросценария
+    (ключевая ставка ЦБ, инфляция, безработица) и пересчитывает:
+    - PD, LGD, EAD, Expected Loss
+    - RWA и требование к капиталу
+    - Чистую процентную маржу (NIM) — упрощённо через изменение фондирования
+
+    Параметры
+    ---------
+    portfolio : DataFrame
+        Портфель с колонками balance, limit_amount, dpd, score и т.п.
+    config : CreditRiskConfig | None
+        Конфигурация кредитного риска (или дефолтная).
+    macro_shock : MacroShockConfig | None
+        Макроэкономический шок (или None — без шока, базовый сценарий).
+
+    Возвращает
+    --------
+    dict с ключами:
+        base — базовый сценарий (без шока)
+        stressed — сценарий со шком
+        delta — абсолютные изменения
+        delta_pct — процентные изменения
+        macro_shock — применённые параметры шока
+    """
+    if portfolio is None or portfolio.empty:
+        return {
+            "available": False,
+            "assumption": "Портфель пуст.",
+        }
+
+    if config is None:
+        config = CreditRiskConfig()
+
+    if macro_shock is None:
+        macro_shock = MacroShockConfig()
+
+    # Базовый сценарий
+    base = calculate_credit_risk(portfolio, config=config)
+
+    # Стресс: скорректированный конфиг с мультипликаторами
+    stressed_cfg = CreditRiskConfig(
+        pd_calibration_a=config.pd_calibration_a,
+        pd_calibration_b=config.pd_calibration_b,
+        default_pd=min(config.default_pd * macro_shock.pd_multiplier, 0.99),
+        default_lgd=min(config.default_lgd * macro_shock.lgd_multiplier, 0.99),
+        ccf=config.ccf,
+        asset_correlation=config.asset_correlation,
+        maturity=config.maturity,
+    )
+
+    stressed = calculate_credit_risk(portfolio, config=stressed_cfg)
+
+    if not base.get("available") or not stressed.get("available"):
+        return {
+            "available": False,
+            "assumption": "Не удалось рассчитать базовый или стресс-сценарий.",
+        }
+
+    base_port = base["portfolio"]
+    stress_port = stressed["portfolio"]
+
+    delta_el = stress_port["total_expected_loss"] - base_port["total_expected_loss"]
+    delta_rwa = stress_port["total_rwa"] - base_port["total_rwa"]
+    delta_capital = stress_port["capital_requirement"] - base_port["capital_requirement"]
+    delta_pd = stress_port["portfolio_pd"] - base_port["portfolio_pd"]
+    delta_lgd = stress_port["portfolio_lgd"] - base_port["portfolio_lgd"]
+
+    # Упрощённая оценка влияния на NIM: рост ключевой ставки увеличивает
+    # стоимость фондирования, снижая NIM на (изменение ставки × доля чувствительных пассивов)
+    # Здесь используем упрощённую оценку: каждый +100 б.п. ключевой ставки снижает NIM на ~0.25 пп
+    nim_impact_pct = -(macro_shock.key_rate_change_bp / 100.0) * 0.25
+
+    return {
+        "available": True,
+        "macro_shock": {
+            "key_rate_change_bp": macro_shock.key_rate_change_bp,
+            "inflation_change_pct": macro_shock.inflation_change_pct,
+            "unemployment_change_pct": macro_shock.unemployment_change_pct,
+            "pd_multiplier": round(macro_shock.pd_multiplier, 4),
+            "lgd_multiplier": round(macro_shock.lgd_multiplier, 4),
+        },
+        "base": {
+            "portfolio_pd": base_port["portfolio_pd"],
+            "portfolio_lgd": base_port["portfolio_lgd"],
+            "total_expected_loss": base_port["total_expected_loss"],
+            "total_rwa": base_port["total_rwa"],
+            "capital_requirement": base_port["capital_requirement"],
+            "el_ratio": base_port["el_ratio"],
+        },
+        "stressed": {
+            "portfolio_pd": stress_port["portfolio_pd"],
+            "portfolio_lgd": stress_port["portfolio_lgd"],
+            "total_expected_loss": stress_port["total_expected_loss"],
+            "total_rwa": stress_port["total_rwa"],
+            "capital_requirement": stress_port["capital_requirement"],
+            "el_ratio": stress_port["el_ratio"],
+        },
+        "delta": {
+            "expected_loss": round(delta_el, 2),
+            "rwa": round(delta_rwa, 2),
+            "capital_requirement": round(delta_capital, 2),
+            "portfolio_pd": round(delta_pd, 6),
+            "portfolio_lgd": round(delta_lgd, 4),
+        },
+        "delta_pct": {
+            "expected_loss": round(delta_el / base_port["total_expected_loss"] * 100, 2) if base_port["total_expected_loss"] > 0 else None,
+            "rwa": round(delta_rwa / base_port["total_rwa"] * 100, 2) if base_port["total_rwa"] > 0 else None,
+            "capital_requirement": round(delta_capital / base_port["capital_requirement"] * 100, 2) if base_port["capital_requirement"] > 0 else None,
+            "portfolio_pd": round(delta_pd / base_port["portfolio_pd"] * 100, 2) if base_port["portfolio_pd"] > 0 else None,
+            "portfolio_lgd": round(delta_lgd / base_port["portfolio_lgd"] * 100, 2) if base_port["portfolio_lgd"] > 0 else None,
+        },
+        "nim_impact_pct": round(nim_impact_pct, 2),
+        "assumption": (
+            f"Мультипликатор PD: {macro_shock.pd_multiplier:.4f}, LGD: {macro_shock.lgd_multiplier:.4f}. "
+            "PD растёт с ключевой ставкой, инфляцией и безработицей; LGD растёт с инфляцией. "
+            "NIM влияет только через ключевую ставку (стоимость фондирования)."
+        ),
+    }
