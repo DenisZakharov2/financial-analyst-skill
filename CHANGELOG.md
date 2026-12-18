@@ -7,6 +7,16 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.1 — 2026-12-18 (патч post-fix аудита)
+
+Закрыты все P0/P1/P2 из `CodereviewFA/financial_analyst_v3_5_0_post_fix_audit.md`:
+
+- **P0:** `_stage_cohort` теперь вычисляет `as_of_date` из `max(open_date, close_date)` или `finance.period` и передаёт в `retention_curves` — правое цензурирование работает в основном пайплайне `--cohort`, молодые когорты не получают фиктивное удержание в ненаступивших месяцах.
+- **P1:** тройное дублирование `references/` устранено — в `skills/financial-analyst/scripts/finanalyst/references/` оставлено только `metric-explain.json` + `schemas/` (для wheel), каноническая документация в `skills/financial-analyst/references/`, пустой `__init__.py` удалён. `pyproject.toml` package-data сужен до необходимого минимума.
+- **P1:** импорт `plotly` в `visuals/__init__.py:921` обёрнут в `try/except ImportError` с понятным сообщением (`pip install 'financial-analyst-skill[streamlit]'`).
+- **P2:** `docs/MCP_ARCHITECTURE.md` скопирован из архива патчей в репозиторий.
+- **P2:** 122 файла `__pycache__`/`*.pyc` удалены из репозитория, опечатка «сценарийный» дочищена (кроме CHANGELOG, где описывается само исправление).
+
 ## 3.5.0 — 2026-12-18 (результаты независимого код-ревью CodereviewFA)
 
 Применены все 5 патчей из архива `CodereviewFA/financial-analyst-skill-patches-v3.5.0/`:
