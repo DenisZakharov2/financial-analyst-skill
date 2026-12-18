@@ -87,7 +87,8 @@ def _stage_load_streaming(p: _Pipeline) -> None:
     total_chunks = 0
     # p.chunksize гарантированно не None здесь (проверка в _stage_load)
     chunksize = p.chunksize
-    assert chunksize is not None
+    if chunksize is None:
+        raise ValueError("chunksize не может быть None")
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
     hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))

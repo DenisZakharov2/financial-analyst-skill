@@ -163,7 +163,8 @@ def portfolio_summary(
     df["dpd"] = _num(df, "dpd", default=0.0).fillna(0.0)
     # Итоговую строку product_code=ALL не суммируем с детализацией (словарь данных, §3).
     df, excluded = drop_total_rows(df, group=())
-    assert df is not None
+    if df is None:
+        raise ValueError("drop_total_rows вернул None для портфеля")
 
     if products is not None and "product_code" in df.columns:
         ref = products[["product_code", "product_type"]] if "product_type" in products.columns else None
@@ -372,7 +373,8 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
             df[column] = pd.to_numeric(df[column], errors="coerce")
 
     df, excluded = drop_total_rows(df, group=("period",))
-    assert df is not None
+    if df is None:
+        raise ValueError("drop_total_rows вернул None для финансовой отчётности")
     if raw_periods is not None:
         raw_periods = raw_periods.loc[df.index]
 
@@ -439,7 +441,8 @@ def finance_summary(finance: pd.DataFrame, portfolio: pd.DataFrame | None = None
 
     if portfolio is not None and "balance" in portfolio.columns:
         clean_port, _ = drop_total_rows(portfolio, group=())
-        assert clean_port is not None
+        if clean_port is None:
+            raise ValueError("drop_total_rows вернул None для портфеля")
         if "status" in clean_port.columns:
             clean_port = clean_port[clean_port["status"].astype(str).str.strip().str.lower() != "закрыт"]
         work_port = clean_port
@@ -494,7 +497,8 @@ def unit_economics(
     work_portfolio = portfolio
     if portfolio is not None and "client_id" in portfolio.columns:
         clean_port, _ = drop_total_rows(portfolio, group=())
-        assert clean_port is not None
+        if clean_port is None:
+            raise ValueError("drop_total_rows вернул None для портфеля")
         if "status" in clean_port.columns:
             clean_port = clean_port[clean_port["status"].astype(str).str.strip().str.lower() != "закрыт"]
         work_portfolio = clean_port
@@ -514,7 +518,8 @@ def unit_economics(
     months = max(_months_in_periods(finance["period"]), 1) if "period" in finance.columns else 1
     if "period" in finance.columns and "product_code" in finance.columns:
         period_rows, _ = drop_total_rows(finance, group=("period",))
-        assert period_rows is not None
+        if period_rows is None:
+            raise ValueError("drop_total_rows вернул None для финансовой отчётности")
         months = max(_months_in_periods(period_rows["period"]), 1)
     arpu = revenue / active_clients / months if active_clients else None
     marketing = fin.get("marketing_cost")

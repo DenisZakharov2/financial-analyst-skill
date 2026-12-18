@@ -226,7 +226,8 @@ def _correlations(survey: pd.DataFrame, industry: str, max_indicators: int = 8,
 
 def _init_metrics_payload(p) -> None:
     """Инициализирует metrics_payload: метаданные, качество и накопители разделов."""
-    assert p.quality is not None
+    if p.quality is None:
+        raise ValueError("pipeline quality не инициализирован после _stage_quality")
     p.metrics_payload = {
         "meta": {
             "version": __version__,

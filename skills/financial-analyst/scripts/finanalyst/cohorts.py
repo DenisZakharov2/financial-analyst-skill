@@ -144,7 +144,6 @@ def retention_curves(
         client_cohort: str | None = cohort_of.get(client)
         if client_cohort is None:
             continue
-        assert client_cohort is not None
         base = _ym_to_int(client_cohort)
         for age in range(max_age + 1):
             month_n = base + age
@@ -157,7 +156,6 @@ def retention_curves(
         client_cohort2: str | None = cohort_of.get(client)
         if client_cohort2 is None:
             continue
-        assert client_cohort2 is not None
         base = _ym_to_int(client_cohort2)
         end_n = client_end[client]
         for age in range(max_age + 1):

@@ -419,7 +419,6 @@ def sanitize_tables(
         key_fingerprint = _key_fingerprint(raw_key)
     else:
         raw_key = secret_key or os.environ.get("FINANALYST_PII_KEY") or secrets.token_hex(32)
-        assert raw_key is not None
         key_bytes = raw_key.encode("utf-8")
         key_fingerprint = _key_fingerprint(raw_key) if secret_key else None
 

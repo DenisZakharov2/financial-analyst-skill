@@ -7,6 +7,23 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.2 — 2026-12-18 (замена production assert на явные проверки)
+
+Все 23 production `assert` заменены на `if x is None: raise ValueError(...)`:
+- `comparison.py` — 4 assert после `drop_total_rows`
+- `cohorts.py` — 2 удалённых (редундантные, внутри `if x is None: continue`)
+- `drivers.py` — 1 после `drop_total_rows`
+- `cli.py` — 2 `p.quality` проверок
+- `forecast.py` — 4 assert (2 `seasonal_period`, 2 `exog`) с добавлением type-narrowing для mypy
+- `pii.py` — 1 удалён (недостижимый, `secrets.token_hex` всегда не None)
+- `seasonality_tat.py` — 1 удалён с добавлением `if sales is None: raise ValueError`
+- `pipeline/utils.py` — 1 `p.quality` проверка
+- `pipeline/stages/reports.py` — 1 `p.quality` проверка
+- `pipeline/stages/load.py` — 1 удалён с добавлением `if chunksize is None: raise ValueError`
+- `metrics/__init__.py` — 5 assert после `drop_total_rows`
+
+Mypy: 103 файла, 0 ошибок. Ruff: все проверки пройдены.
+
 ## 3.5.1 — 2026-12-18 (патч post-fix аудита)
 
 Закрыты все P0/P1/P2 из `CodereviewFA/financial_analyst_v3_5_0_post_fix_audit.md`:

@@ -13,7 +13,8 @@ from ..utils import log
 
 def _stage_reports(p: _Pipeline) -> None:
     """Финальные отчёты: DOCX/PDF/XLSX/PPTX/RTF, HTML-версия и итоговый лог."""
-    assert p.quality is not None
+    if p.quality is None:
+        raise ValueError("pipeline quality не инициализирован после _stage_quality")
     presentation = p.config.presentation or {}
     meta = dict(p.metrics_payload["meta"])
     meta["presentation_mode"] = presentation.get("mode", "balanced")
