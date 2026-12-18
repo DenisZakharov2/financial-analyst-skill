@@ -313,7 +313,8 @@ def _stage_load_postgres(p: _Pipeline) -> None:
     pii_mode = getattr(args, "pii_mode", "strict")
     p.pii_mode = pii_mode
     if pii_mode != "off":
-        tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=args.pii_hmac_key)
+        hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+        tables, pii_report = sanitize_tables(tables, mode=pii_mode, secret_key=hmac_key)
         if pii_report.get("pii_found"):
             if pii_mode == "strict":
                 pass
@@ -397,7 +398,8 @@ def _stage_load_postgres_streaming(p: _Pipeline) -> None:
             pii_mode = getattr(args, "pii_mode", "strict")
             p.pii_mode = pii_mode
             if pii_mode != "off":
-                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode, secret_key=args.pii_hmac_key)
+                hmac_key = _resolve_hmac_key(pii_mode, getattr(args, "pii_hmac_key", None))
+                chunk_tables, pii_report = sanitize_tables(chunk_tables, mode=pii_mode, secret_key=hmac_key)
                 if pii_report.get("pii_found"):
                     if pii_mode == "strict":
                         pass
