@@ -119,6 +119,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cohort", action="store_true",
                         help="Когортный анализ: старт когорты и retention-кривые "
                              "по возрасту в месяцах (соглашения — references/cohorts.md)")
+    parser.add_argument("--as-of-date", default=None, metavar="YYYY-MM",
+                        help="Дата среза для правого цензурирования когорт (YYYY-MM). "
+                             "По умолчанию — максимум из portfolio.open_date / close_date, "
+                             "или период из finance.")
     parser.add_argument("--migration", action="store_true",
                         help="Матрица переходов PAR-бакетов между двумя срезами портфеля "
                              "(требуется --compare-dirs)")
