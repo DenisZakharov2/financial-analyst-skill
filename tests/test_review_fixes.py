@@ -15,7 +15,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -88,7 +87,11 @@ class TestReviewFixes(unittest.TestCase):
                 guard.check(bad_sql)
 
     def test_06_excel_formula_guard_and_security_utils(self):
-        from finanalyst.policy.excel_formula_guard import is_dangerous_formula, sanitize_excel_cell, sanitize_excel_dataframe
+        from finanalyst.policy.excel_formula_guard import (
+            is_dangerous_formula,
+            sanitize_excel_cell,
+            sanitize_excel_dataframe,
+        )
         from finanalyst.security_utils import neutralize_formulas, validate_sql_identifier
 
         # Leading spaces bypass & nested dangerous formula

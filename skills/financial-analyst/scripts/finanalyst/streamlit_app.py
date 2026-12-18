@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 import atexit
+import json
 import shutil
+import sys
 import tempfile
 import threading
 import traceback
@@ -28,9 +28,13 @@ import streamlit as st
 SCRIPTS_DIR = Path(__file__).parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from finanalyst.pipeline.utils import _init_metrics_payload  # noqa: E402
-from finanalyst.pipeline import _Pipeline  # noqa: E402
 from finanalyst.cli import _prepare_dirs  # noqa: E402
+from finanalyst.core import (  # noqa: E402
+    KNOWN_TABLES,
+    _read_table,
+    discover_table_files,
+)
+from finanalyst.pipeline import _Pipeline  # noqa: E402
 from finanalyst.pipeline.stages import (  # noqa: E402
     _stage_ab_report,
     _stage_ab_test,
@@ -52,11 +56,7 @@ from finanalyst.pipeline.stages import (  # noqa: E402
     _stage_segmentation,
     _stage_vintage,
 )
-from finanalyst.core import (  # noqa: E402
-    KNOWN_TABLES,
-    _read_table,
-    discover_table_files,
-)
+from finanalyst.pipeline.utils import _init_metrics_payload  # noqa: E402
 from finanalyst.security_utils import write_csv_safe  # noqa: E402
 from finanalyst.visuals import build_dashboard, chart_forecast, chart_funnel, chart_portfolio  # noqa: E402
 
