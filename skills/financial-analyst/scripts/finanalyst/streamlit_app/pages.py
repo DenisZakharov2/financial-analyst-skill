@@ -1,457 +1,29 @@
-"""Streamlit UI для Financial Analyst Skill.
-
-Запуск:
-    streamlit run skills/financial-analyst/scripts/finanalyst/streamlit_app.py
-
-Или через установленный пакет:
-    financial-analyst-streamlit
-"""
-
+"""Страницы приложения."""
 from __future__ import annotations
 
-import argparse
-import atexit
 import json
-import shutil
-import sys
-import tempfile
 import threading
-import traceback
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
 
 import pandas as pd
 import streamlit as st
 
-# Добавляем путь к модулям finanalyst ДО импортов
-SCRIPTS_DIR = Path(__file__).parent
-sys.path.insert(0, str(SCRIPTS_DIR))
-
-from finanalyst.cli import _prepare_dirs  # noqa: E402
-from finanalyst.core import (  # noqa: E402
-    KNOWN_TABLES,
-    _read_table,
-    discover_table_files,
-)
-from finanalyst.pipeline import _Pipeline  # noqa: E402
-from finanalyst.pipeline.stages import (  # noqa: E402
-    _stage_ab_report,
-    _stage_ab_test,
-    _stage_cohort,
-    _stage_comparison,
-    _stage_credit_risk,
-    _stage_finance,
-    _stage_funnel,
-    _stage_load,
-    _stage_macro,
-    _stage_macro_tables,
-    _stage_metrics,
-    _stage_migration,
-    _stage_plugins,
-    _stage_portfolio,
-    _stage_quality,
-    _stage_reports,
-    _stage_scenario,
-    _stage_segmentation,
-    _stage_vintage,
-)
-from finanalyst.pipeline.utils import _init_metrics_payload  # noqa: E402
-from finanalyst.security_utils import write_csv_safe  # noqa: E402
-from finanalyst.visuals import build_dashboard, chart_forecast, chart_funnel, chart_portfolio  # noqa: E402
-
-# ============================================================
-# Константы и конфигурация страницы
-# ============================================================
-
-st.set_page_config(
-    page_title="Financial Analyst",
-    page_icon="📊",
-    layout="wide",
-    initial_sidebar_state="expanded",
+from .components import display_dataframe_with_download, display_metric_card
+from .config import build_config_from_ui
+from .pipeline import run_pipeline_with_progress
+from .state import get_state
+from .uploads import (  # noqa: E501
+    MAX_TOTAL_UPLOAD_MB,
+    MAX_UPLOAD_MB,
+    load_data_preview,
+    save_uploaded_files,
+    validate_table_columns,
+    validate_uploads,
 )
 
-EXPECTED_COLUMNS = {
-    "portfolio": [
-        "account_id",
-        "client_id",
-        "product_code",
-        "open_date",
-        "close_date",
-        "limit_amount",
-        "balance",
-        "currency",
-        "status",
-        "dpd",
-        "par_bucket",
-    ],
-    "clients": [
-        "client_id",
-        "segment",
-        "region",
-        "acquisition_channel",
-        "registration_date",
-        "age",
-        "gender",
-    ],
-    "finance": [
-        "period",
-        "product_code",
-        "interest_income",
-        "interest_expense",
-        "fee_income",
-        "funding_cost",
-        "opex",
-        "reserve_expense",
-        "tax",
-        "marketing_cost",
-    ],
-    "products": [
-        "product_code",
-        "product_type",
-        "product_name",
-        "interest_rate",
-        "tariff",
-        "cost_of_funds",
-        "reserve_rate",
-    ],
-    "funnel": [
-        "period",
-        "stage",
-        "count",
-        "product_code",
-    ],
-    "sales": [
-        "period",
-        "product_code",
-        "amount",
-        "deals",
-        "source",
-    ],
-}
+SKILL_DIR = Path(__file__).resolve().parent.parent.parent.parent
+SAMPLE_DIR = SKILL_DIR / "assets" / "sample"
 
-
-# ============================================================
-# Состояние сессии
-# ============================================================
-
-@dataclass
-class AppState:
-    """Состояние приложения в session_state."""
-    data_dir: Path | None = None
-    tables: dict[str, pd.DataFrame] = field(default_factory=dict)
-    tables_loaded: bool = False
-    config: dict = field(default_factory=dict)
-    results: dict | None = None
-    metrics_payload: dict | None = None
-    scenario_results: list | None = None
-    scenario_summary: dict | None = None
-    running: bool = False
-    progress: float = 0.0
-    status_message: str = ""
-    error: str | None = None
-    charts_dir: Path | None = None
-    out_dir: Path | None = None
-
-
-def get_state() -> AppState:
-    """Получить или создать состояние приложения."""
-    if "app_state" not in st.session_state:
-        st.session_state.app_state = AppState()
-    return st.session_state.app_state
-
-
-# ============================================================
-# Вспомогательные функции
-# ============================================================
-
-MAX_UPLOAD_MB = 200
-"""Лимит размера одного загружаемого файла в UI, МБ."""
-
-MAX_TOTAL_UPLOAD_MB = 512
-"""Лимит суммарного размера всех загруженных файлов в UI, МБ."""
-
-ALLOWED_UPLOAD_SUFFIXES = (
-    ".csv",
-    ".xls", ".xlsx", ".ods",
-    ".parquet",
-    ".feather", ".ipc",
-)
-"""Разрешённые расширения загружаемых файлов."""
-
-
-def validate_uploads(uploaded_files: list) -> list[str]:
-    """Проверить загруженные файлы: размер, расширение, имя без путей.
-
-    Возвращает список проблем (пустой список = всё в порядке). Вынесено
-    отдельной функцией, чтобы правило можно было проверить тестом без UI.
-    """
-    problems: list[str] = []
-    total_bytes = 0
-    for uploaded_file in uploaded_files:
-        name = str(getattr(uploaded_file, "name", ""))
-        size = int(getattr(uploaded_file, "size", 0) or 0)
-        total_bytes += size
-
-        if not name:
-            problems.append("Загружен файл без имени — пропущен.")
-            continue
-        if Path(name).name != name or name in {".", ".."}:
-            problems.append(f"{name}: имя файла содержит путь — так нельзя.")
-            continue
-        if Path(name).suffix.lower() not in ALLOWED_UPLOAD_SUFFIXES:
-            allowed = ", ".join(ALLOWED_UPLOAD_SUFFIXES)
-            problems.append(f"{name}: недопустимый формат (нужен один из {allowed}).")
-            continue
-        if size > MAX_UPLOAD_MB * 1024 * 1024:
-            size_mb = size / 1024 / 1024
-            problems.append(
-                f"{name}: {size_mb:.0f} МБ больше лимита {MAX_UPLOAD_MB} МБ на файл."
-            )
-
-    if total_bytes > MAX_TOTAL_UPLOAD_MB * 1024 * 1024:
-        total_mb = total_bytes / 1024 / 1024
-        problems.append(
-            f"Суммарный размер загрузки {total_mb:.0f} МБ больше лимита "
-            f"{MAX_TOTAL_UPLOAD_MB} МБ — загрузите данные частями."
-        )
-    return problems
-
-
-def save_uploaded_files(uploaded_files: list) -> Path:
-    """Сохранить загруженные файлы во временную директорию.
-
-    Перед записью проверяет размеры, форматы и имена файлов: отказ лучше,
-    чем молчаливо проглотить 2 ГБ или файл с путём в имени.
-    """
-    problems = validate_uploads(uploaded_files)
-    if problems:
-        raise ValueError("; ".join(problems))
-    temp_dir = Path(tempfile.mkdtemp(prefix="finanalyst_"))
-
-    def _cleanup() -> None:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-    atexit.register(_cleanup)
-    for uploaded_file in uploaded_files:
-        file_path = temp_dir / uploaded_file.name
-        with open(file_path, "wb") as f:
-            f.write(uploaded_file.getbuffer())
-    return temp_dir
-
-
-def load_data_preview(data_dir: Path, nrows: int = 5) -> dict[str, pd.DataFrame]:
-    """Загрузить превью данных (первые строки каждой найденной таблицы).
-
-    Обход каталога и чтение — те же, что в конвейере (``core``): имена
-    таблиц нормализуются одинаково, CSV читается с автоопределением
-    кодировки и разделителя, остальные форматы — своим движком.
-    """
-    tables: dict[str, pd.DataFrame] = {}
-    for table_name, file_path in discover_table_files(data_dir).items():
-        if table_name not in KNOWN_TABLES:
-            continue
-        try:
-            tables[table_name] = _read_table(file_path, nrows=nrows)
-        except Exception:  # noqa: BLE001 - превью не должно ронять UI; конвейер сообщит ошибку сам
-            continue
-    return tables
-
-
-def validate_table_columns(table_name: str, df: pd.DataFrame) -> tuple[bool, list[str]]:
-    """Проверить наличие ожидаемых колонок."""
-    if table_name not in EXPECTED_COLUMNS:
-        return True, []
-    expected = EXPECTED_COLUMNS[table_name]
-    missing = [col for col in expected if col not in df.columns]
-    return len(missing) == 0, missing
-
-
-def build_config_from_ui() -> dict:
-    """Построить конфиг из UI элементов."""
-    state = get_state()
-    return {
-        "source": state.config.get("source", "files"),
-        "data_dir": str(state.data_dir) if state.data_dir else "./assets/sample",
-        "out_dir": str(state.out_dir) if state.out_dir else "./reports",
-        "output_formats": state.config.get("output_formats", ["html", "xlsx"]),
-        "title": state.config.get("title", "Финансовый аналитический отчёт"),
-        "forecast_horizon": state.config.get("forecast_horizon", 4),
-        "forecast_band": state.config.get("forecast_band", 1.0),
-        "forecast_model": state.config.get("forecast_model", "auto"),
-        "strict": state.config.get("strict", False),
-        "pii_mode": state.config.get("pii_mode", "strict"),
-        "chunksize": state.config.get("chunksize"),
-        "lifetime_months": state.config.get("lifetime_months", 24.0),
-        "ab_test": state.config.get("ab_test", {}),
-        "segmentation": state.config.get("segmentation", {}),
-        "cohort": state.config.get("cohort", {}),
-        "migration": state.config.get("migration", {}),
-        "vintage": state.config.get("vintage", {}),
-        "credit_risk": state.config.get("credit_risk", {}),
-        "drivers": state.config.get("drivers", {}),
-        "comparison": state.config.get("comparison", {}),
-        "unit_economics": state.config.get("unit_economics", {}),
-        "scenario": state.config.get("scenario", {}),
-    }
-
-
-def run_pipeline_with_progress(state: AppState, config: dict) -> int:
-    """Запустить пайплайн с обновлением прогресса."""
-    try:
-        state.running = True
-        state.progress = 0.0
-        state.status_message = "Подготовка директорий..."
-        state.error = None
-
-        # Создаём Namespace из конфига для совместимости с CLI
-        args_dict = {
-            "config": None,
-            "source": config["source"],
-            "data_dir": Path(config["data_dir"]),
-            "out": Path(config["out_dir"]),
-            "format": ",".join(config["output_formats"]),
-            "adapter": "auto",
-            "indicator": None,
-            "lifetime_months": config["lifetime_months"],
-            "forecast_h": config["forecast_horizon"],
-            "band": config["forecast_band"],
-            "forecast_model": config["forecast_model"],
-            "ab_test": config["ab_test"].get("enabled", False),
-            "ab_metric": config["ab_test"].get("metric", "value"),
-            "ab_metric_type": config["ab_test"].get("metric_type", "continuous"),
-            "ab_denominator": config["ab_test"].get("denominator"),
-            "ab_pre_metric": config["ab_test"].get("pre_metric"),
-            "ab_group_col": config["ab_test"].get("group_col", "experiment_group"),
-            "ab_lower_is_better": config["ab_test"].get("lower_is_better", False),
-            "segment": config["segmentation"].get("enabled", False),
-            "no_cluster": config["segmentation"].get("no_cluster", False),
-            "cohort": config["cohort"].get("enabled", False),
-            "migration": config["migration"].get("enabled", False),
-            "migration_mode": config["migration"].get("mode", "clients"),
-            "vintage": config["vintage"].get("enabled", False),
-            "credit_risk": config["credit_risk"].get("enabled", False),
-            "drivers": config["drivers"].get("enabled", False),
-            "drivers_max_lag": config["drivers"].get("max_lag", 3),
-            "strict": config["strict"],
-            "pii_mode": config["pii_mode"],
-            "chunksize": config["chunksize"],
-            "plugins_dir": None,
-            "scenario": config["scenario"].get("config_file"),
-            "scenario_list": config["scenario"].get("preset"),
-            "scenario_param": config["scenario"].get("params"),
-            "compare_dirs": None,
-            "labels": ["base", "target"],
-            "title": config["title"],
-            "quiet": True,
-            "pg_host": None,
-            "pg_port": None,
-            "pg_database": None,
-            "pg_user": None,
-            "pg_password": None,
-            "pg_schema": None,
-            "pg_chunksize": None,
-        }
-        args = argparse.Namespace(**args_dict)
-
-        # Запускаем этапы с обновлением прогресса
-        stages: list[tuple[str, Callable[..., Any]]] = [
-            ("Подготовка директорий", _prepare_dirs),
-            ("Загрузка данных", _stage_load),
-            ("A/B тест (подготовка)", _stage_ab_test),
-            ("Контроль качества", _stage_quality),
-            ("Инициализация метрик", _init_metrics_payload),
-            ("Плагины", _stage_plugins),
-            ("Сценарийный анализ", _stage_scenario),
-            ("Портфель", _stage_portfolio),
-            ("Воронка", _stage_funnel),
-            ("A/B отчёт", _stage_ab_report),
-            ("Сегментация", _stage_segmentation),
-            ("Когорты", _stage_cohort),
-            ("Финансы", _stage_finance),
-            ("Макро", _stage_macro),
-            ("Макро таблицы", _stage_macro_tables),
-            ("Сравнение", _stage_comparison),
-            ("Миграция", _stage_migration),
-            ("Винтажный анализ", _stage_vintage),
-            ("Кредитный риск", _stage_credit_risk),
-            ("Метрики", _stage_metrics),
-            ("Отчёты", _stage_reports),
-        ]
-
-        # Создаём pipeline object
-        data_dir, out_dir, charts_dir, formats, chart_formats, chunksize, pipe_config = _prepare_dirs(args)
-        state.charts_dir = charts_dir
-        state.out_dir = out_dir
-
-        p = _Pipeline(
-            args=args,
-            data_dir=data_dir,
-            out_dir=out_dir,
-            charts_dir=charts_dir,
-            formats=formats,
-            config=pipe_config,
-            chunksize=chunksize,
-        )
-
-        for i, (name, stage_fn) in enumerate(stages):
-            if not state.running:
-                return 1
-            state.status_message = name
-            state.progress = (i + 1) / len(stages)
-            stage_fn(p)
-
-        state.results = p.metrics_payload
-        state.metrics_payload = p.metrics_payload
-        state.tables = p.tables
-
-        # Извлекаем результаты сценариев
-        if "scenarios" in p.metrics_payload.get("sections", {}):
-            scenario_data = p.metrics_payload["sections"]["scenarios"]
-            state.scenario_results = scenario_data.get("details", [])
-            state.scenario_summary = scenario_data.get("summary", {})
-
-        return 0
-
-    except Exception as e:
-        state.error = f"{type(e).__name__}: {e}"
-        traceback.print_exc()
-        return 1
-    finally:
-        state.running = False
-        state.progress = 1.0
-        state.status_message = "Завершено" if not state.error else "Ошибка"
-
-
-def display_metric_card(label: str, value: str, delta: str | None = None):
-    """Отобразить метрику в виде карточки."""
-    st.metric(label, value, delta=delta)
-
-
-def display_dataframe_with_download(df: pd.DataFrame, name: str, key: str):
-    """Отобразить DataFrame с кнопкой скачивания."""
-    if df.empty:
-        st.info(f"Нет данных для {name}")
-        return
-
-    col1, col2 = st.columns([4, 1])
-    with col1:
-        st.dataframe(df, use_container_width=True, key=f"df_{key}")
-    with col2:
-        csv_str = write_csv_safe(df, None)
-        csv_bytes = csv_str.encode("utf-8")
-        st.download_button(
-            "📥 CSV",
-            csv_bytes,
-            f"{name}.csv",
-            "text/csv",
-            key=f"dl_{key}",
-        )
-
-
-# ============================================================
-# Страницы приложения
-# ============================================================
 
 def page_upload():
     """Страница загрузки данных."""
@@ -459,7 +31,8 @@ def page_upload():
 
     st.header("📁 Загрузка данных")
 
-    st.markdown("""
+    st.markdown(
+        """
     Загрузите CSV/Excel файлы с данными. Обязательные таблицы:
     - **portfolio** — портфель счетов
     - **clients** — клиенты
@@ -467,7 +40,8 @@ def page_upload():
     - **products** — продукты
     - **funnel** — воронка продаж
     - **sales** — продажи
-    """)
+    """
+    )
 
     # Drag-and-drop загрузка
     uploaded_files = st.file_uploader(
@@ -497,10 +71,9 @@ def page_upload():
     st.divider()
     st.subheader("Или используйте пример")
     if st.button("📂 Загрузить пример данных"):
-        sample_dir = SCRIPTS_DIR.parent / "assets" / "sample"
-        if sample_dir.exists():
-            state.data_dir = sample_dir
-            state.tables = load_data_preview(sample_dir)
+        if SAMPLE_DIR.exists():
+            state.data_dir = SAMPLE_DIR
+            state.tables = load_data_preview(SAMPLE_DIR)
             state.tables_loaded = True
             st.success("Пример данных загружен")
         else:
@@ -521,7 +94,9 @@ def page_upload():
                     st.warning(f"⚠️ {name}: отсутствуют колонки: {', '.join(missing)}")
 
                 st.dataframe(df, use_container_width=True)
-                st.caption(f"Показано первых {len(df)} строк. Всего строк будет определено при запуске.")
+                st.caption(
+                    f"Показано первых {len(df)} строк. Всего строк будет определено при запуске."
+                )
 
 
 def page_config():
@@ -746,22 +321,22 @@ def page_run():
                 with cols[0]:
                     display_metric_card(
                         "Общий баланс",
-                        f"{totals.get('total_balance', 0):,.0f} руб."
+                        f"{totals.get('total_balance', 0):,.0f} руб.",
                     )
                 with cols[1]:
                     display_metric_card(
                         "PAR 30+",
-                        f"{totals.get('par_30_pct', 0):.2f}%"
+                        f"{totals.get('par_30_pct', 0):.2f}%",
                     )
                 with cols[2]:
                     display_metric_card(
                         "NPL",
-                        f"{totals.get('npl_ratio', 0):.2f}%"
+                        f"{totals.get('npl_ratio', 0):.2f}%",
                     )
                 with cols[3]:
                     display_metric_card(
                         "Кол-во счетов",
-                        f"{totals.get('account_count', 0):,}"
+                        f"{totals.get('account_count', 0):,}",
                     )
 
         # Finance
@@ -773,22 +348,22 @@ def page_run():
                 with cols[0]:
                     display_metric_card(
                         "NIM",
-                        f"{summary.get('nim_pct', 0):.2f}%"
+                        f"{summary.get('nim_pct', 0):.2f}%",
                     )
                 with cols[1]:
                     display_metric_card(
                         "Выручка",
-                        f"{summary.get('total_revenue', 0):,.0f} руб."
+                        f"{summary.get('total_revenue', 0):,.0f} руб.",
                     )
                 with cols[2]:
                     display_metric_card(
                         "Прибыль",
-                        f"{summary.get('net_profit', 0):,.0f} руб."
+                        f"{summary.get('net_profit', 0):,.0f} руб.",
                     )
                 with cols[3]:
                     display_metric_card(
                         "C/I",
-                        f"{summary.get('cost_income_ratio', 0):.2f}%"
+                        f"{summary.get('cost_income_ratio', 0):.2f}%",
                     )
 
         # Unit Economics
@@ -800,22 +375,22 @@ def page_run():
                 with cols[0]:
                     display_metric_card(
                         "LTV/CAC",
-                        f"{summary.get('ltv_cac_ratio', 0):.2f}"
+                        f"{summary.get('ltv_cac_ratio', 0):.2f}",
                     )
                 with cols[1]:
                     display_metric_card(
                         "CAC Payback",
-                        f"{summary.get('cac_payback_months', 0):.1f} мес."
+                        f"{summary.get('cac_payback_months', 0):.1f} мес.",
                     )
                 with cols[2]:
                     display_metric_card(
                         "ARPU",
-                        f"{summary.get('arpu', 0):,.0f} руб."
+                        f"{summary.get('arpu', 0):,.0f} руб.",
                     )
                 with cols[3]:
                     display_metric_card(
                         "LTV",
-                        f"{summary.get('ltv_gross', 0):,.0f} руб."
+                        f"{summary.get('ltv_gross', 0):,.0f} руб.",
                     )
 
 
@@ -878,7 +453,9 @@ def page_scenarios():
     st.header("🎲 Сценарийный анализ (What-if)")
 
     if not state.scenario_results:
-        st.info("Сценарийный анализ не запущен. Включите его в конфигурации и запустите пайплайн.")
+        st.info(
+            "Сценарийный анализ не запущен. Включите его в конфигурации и запустите пайплайн."
+        )
         return
 
     st.subheader("Сравнение сценариев")
@@ -909,12 +486,14 @@ def page_scenarios():
         st.subheader("Сводка отклонений от базового сценария")
         for scenario, diffs in state.scenario_summary.items():
             with st.expander(f"📊 {scenario}"):
-                diff_df = pd.DataFrame([
-                    {"Метрика": k.replace("_abs", "").replace("_pct", ""),
-                     "Абс. изменение": v if "_abs" in k else None,
-                     "% изменение": v if "_pct" in k else None}
+                diff_df = pd.DataFrame(
+                    {
+                        "Метрика": k.replace("_abs", "").replace("_pct", ""),
+                        "Абс. изменение": v if "_abs" in k else None,
+                        "% изменение": v if "_pct" in k else None,
+                    }
                     for k, v in diffs.items()
-                ])
+                )
                 st.dataframe(diff_df, use_container_width=True)
 
 
@@ -937,6 +516,8 @@ def page_charts():
 
             with col1:
                 try:
+                    from finanalyst.visuals import chart_portfolio
+
                     fig = chart_portfolio(tables["portfolio"])
                     st.pyplot(fig)
                 except Exception as e:
@@ -956,6 +537,8 @@ def page_charts():
     if "funnel" in tables:
         with st.expander("🔻 Воронка"):
             try:
+                from finanalyst.visuals import chart_funnel
+
                 fig = chart_funnel(tables["funnel"])
                 st.pyplot(fig)
             except Exception as e:
@@ -968,6 +551,8 @@ def page_charts():
                 forecast_data = state.results["sections"]["forecast"]
                 if "rows" in forecast_data:
                     try:
+                        from finanalyst.visuals import chart_forecast
+
                         fig = chart_forecast(forecast_data)
                         st.pyplot(fig)
                     except Exception as e:
@@ -978,6 +563,8 @@ def page_charts():
         if st.button("Построить дашборд"):
             try:
                 with st.spinner("Построение..."):
+                    from finanalyst.visuals import build_dashboard
+
                     fig = build_dashboard(tables, state.results)
                     st.pyplot(fig)
             except Exception as e:
@@ -1026,58 +613,3 @@ def page_reports():
         with open(metrics_file, encoding="utf-8") as f:
             metrics = json.load(f)
         st.json(metrics, expanded=False)
-
-
-# ============================================================
-# Главная функция
-# ============================================================
-
-def main():
-    """Точка входа Streamlit приложения."""
-    # Сайдбар навигации
-    st.sidebar.title("📊 Financial Analyst")
-    st.sidebar.caption("Версия 2.3.1")
-
-    pages = {
-        "📁 Загрузка данных": page_upload,
-        "⚙️ Конфигурация": page_config,
-        "🚀 Запуск": page_run,
-        "📈 Результаты": page_results,
-        "🎲 Сценарии": page_scenarios,
-        "📊 Графики": page_charts,
-        "📄 Отчёты": page_reports,
-    }
-
-    # Сохраняем выбранную страницу в session_state
-    if "current_page" not in st.session_state:
-        st.session_state.current_page = "📁 Загрузка данных"
-
-    # Навигация в сайдбаре
-    selected = st.sidebar.radio(
-        "Навигация",
-        list(pages.keys()),
-        index=list(pages.keys()).index(st.session_state.current_page),
-        key="nav_radio",
-    )
-    st.session_state.current_page = selected
-
-    # Информация о состоянии
-    state = get_state()
-    if state.tables_loaded:
-        st.sidebar.success(f"✅ Данные загружены ({len(state.tables)} таблиц)")
-        if state.data_dir:
-            st.sidebar.caption(f"📂 {state.data_dir}")
-    else:
-        st.sidebar.warning("⏳ Данные не загружены")
-
-    if state.results:
-        st.sidebar.success("✅ Анализ выполнен")
-    elif state.running:
-        st.sidebar.info("🔄 Анализ выполняется...")
-
-    # Запуск выбранной страницы
-    pages[selected]()
-
-
-if __name__ == "__main__":
-    main()
