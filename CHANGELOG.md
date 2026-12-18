@@ -7,6 +7,16 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.13 — 2026-12-18 (K: новые MCP-инструменты run_scenario, explain_variance)
+
+В `mcp_server.py` добавлены два инструмента:
+- `tool_run_scenario(data_dir, key_rate_change_bp, inflation_change_pct, unemployment_change_pct)`
+  — быстрый what-if расчёт кредитного риска под макрошоком (без полного пайплайна)
+- `tool_explain_variance(data_dir, metric, period_a, period_b)`
+  — декомпозиция изменения метрики между периодами через Bridge (объём/цена/микс)
+
+Оба зарегистрированы в `build_mcp_server()`.
+
 ## 3.5.12 — 2026-12-18 (J: Data Drift Gate)
 
 Новый модуль `metrics/drift.py`:
