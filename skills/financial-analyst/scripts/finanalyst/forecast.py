@@ -30,6 +30,32 @@ except ImportError:  # pragma: no cover - опциональная зависи�
     SARIMAX = None
 
 
+# Кэш результатов SARIMAX по хэшу (ряда, горизонта, сезональности, экзогенов).
+# Повторные запросы с теми же данными не пересчитывают модель.
+_SARIMAX_CACHE: dict[str, np.ndarray] = {}
+
+
+def _sarimax_cache_key(
+    y_train: np.ndarray,
+    h: int,
+    seasonal_period: int | None,
+    exog_train: np.ndarray | None,
+    exog_future: np.ndarray | None,
+) -> str:
+    """Детерминированный ключ кэша для SARIMAX прогноза."""
+    import hashlib
+
+    parts: list[str] = []
+    parts.append(hashlib.md5(np.ascontiguousarray(y_train).tobytes()).hexdigest()[:16])
+    parts.append(str(h))
+    parts.append(str(seasonal_period))
+    if exog_train is not None:
+        parts.append(hashlib.md5(np.ascontiguousarray(exog_train).tobytes()).hexdigest()[:16])
+    if exog_future is not None:
+        parts.append(hashlib.md5(np.ascontiguousarray(exog_future).tobytes()).hexdigest()[:16])
+    return "|".join(parts)
+
+
 def _to_datetime(values) -> pd.Series:
     """Разобрать значения периода в даты через общий парсер пакета."""
     parsed = []
@@ -191,6 +217,11 @@ def _fit_predict_sarimax(
     if n < 8:
         return _fit_predict_linear(y_train, h)
 
+    # Кэш: повторный прогноз с теми же данными — без пересчёта модели
+    _cache_key = _sarimax_cache_key(y_train, h, seasonal_period, exog_train, exog_future)
+    if _cache_key in _SARIMAX_CACHE:
+        return _SARIMAX_CACHE[_cache_key].copy()
+
     # Определяем сезонный период
     use_seasonal = seasonal_period is not None and n >= 2 * seasonal_period
     if use_seasonal:
@@ -275,7 +306,9 @@ def _fit_predict_sarimax(
     # Прогноз
     try:
         forecast = res.forecast(steps=h, exog=exog_future if has_exog else None)
-        return np.asarray(forecast, dtype=float)
+        result = np.asarray(forecast, dtype=float)
+        _SARIMAX_CACHE[_cache_key] = result.copy()
+        return result
     except Exception:  # noqa: BLE001
         return _fit_predict_linear(y_train, h)
 
@@ -393,6 +426,7 @@ def forecast_advanced(
     future_exog: pd.DataFrame | None = None,
     forecast_seasonality: str = "auto",
     forecast_intervals: bool = True,
+    fast_forecast: bool = False,
 ) -> dict:
     """Построить каскадный прогноз временного ряда с выбором модели на бэктесте.
 
@@ -496,11 +530,12 @@ def forecast_advanced(
         candidate_methods = ["linear"]
         if n >= 6:
             candidate_methods.append("ets")
-        if n >= 8 or (exog_mat is not None and exog_fut_mat is not None):
-            candidate_methods.append("arx")
-        # SARIMAX требует statsmodels и минимум 8 точек для сезонности
-        if SARIMAX is not None and n >= 8:
-            candidate_methods.append("sarimax")
+        if not fast_forecast:
+            if n >= 8 or (exog_mat is not None and exog_fut_mat is not None):
+                candidate_methods.append("arx")
+            # SARIMAX требует statsmodels и минимум 8 точек для сезонности
+            if SARIMAX is not None and n >= 8:
+                candidate_methods.append("sarimax")
 
     folds = min(4, max(1, n // 3))
     start_train = n - folds
