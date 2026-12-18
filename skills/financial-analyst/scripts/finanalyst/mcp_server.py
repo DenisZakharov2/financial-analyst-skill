@@ -169,6 +169,178 @@ def tool_score_deck_plan(plan_path: str) -> dict[str, Any]:
     return score_deck_plan(plan)
 
 
+def tool_run_scenario(
+    data_dir: str,
+    key_rate_change_bp: float = 0.0,
+    inflation_change_pct: float = 0.0,
+    unemployment_change_pct: float = 0.0,
+) -> dict[str, Any]:
+    """Быстрый what-if расчёт кредитного риска под макрошоком.
+
+    Не запускает полный отчётный пайплайн — только пересчитывает PD/LGD/EL/RWA
+    с мультипликаторами от макроэкономических шоков (ключевая ставка ЦБ,
+    инфляция, безработица).
+
+    Параметры
+    ---------
+    data_dir : str
+        Каталог с CSV/Excel выгрузкой (нужна таблица portfolio).
+    key_rate_change_bp : float
+        Изменение ключевой ставки ЦБ, базисные пункты.
+    inflation_change_pct : float
+        Изменение инфляции, процентные пункты.
+    unemployment_change_pct : float
+        Изменение безработицы, процентные пункты.
+
+    Возвращает
+    --------
+    dict со статусом, базовым и стресс-сценариями, дельтами.
+    """
+    from ..pipeline.stages.load import load_tables
+    from .credit_risk import MacroShockConfig, stress_test_credit_risk
+
+    path = Path(data_dir)
+    if not path.exists() or not path.is_dir():
+        return {"status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
+
+    try:
+        tables = load_tables(path)
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
+
+    portfolio = tables.get("portfolio")
+    if portfolio is None or portfolio.empty:
+        return {"status": "error", "error_code": "NO_PORTFOLIO", "message": "Таблица portfolio не найдена или пуста"}
+
+    shock = MacroShockConfig(
+        key_rate_change_bp=key_rate_change_bp,
+        inflation_change_pct=inflation_change_pct,
+        unemployment_change_pct=unemployment_change_pct,
+    )
+
+    result = stress_test_credit_risk(portfolio, macro_shock=shock)
+    if not result.get("available"):
+        return {"status": "error", "error_code": "CALC_ERROR", "message": result.get("assumption", "Ошибка расчёта")}
+
+    return {
+        "status": "ok",
+        "macro_shock": result["macro_shock"],
+        "base": result["base"],
+        "stressed": result["stressed"],
+        "delta": result["delta"],
+        "delta_pct": result["delta_pct"],
+        "nim_impact_pct": result["nim_impact_pct"],
+        "assumption": result["assumption"],
+    }
+
+
+def tool_explain_variance(
+    data_dir: str,
+    metric: str,
+    period_a: str,
+    period_b: str,
+) -> dict[str, Any]:
+    """Объяснить изменение метрики между двумя периодами (Period vs Period).
+
+    Использует декомпозицию Bridge: объём, цена/ставка, микс, нераскрытый остаток.
+    Подходит для метрик с колонками value + volume + price (выручка, маржа и т.п.).
+
+    Параметры
+    ---------
+    data_dir : str
+        Каталог с CSV/Excel выгрузкой (нужна таблица finance).
+    metric : str
+        Имя метрики (колонка в таблице finance).
+    period_a : str
+        Первый период (базовый, например "2024-01").
+    period_b : str
+        Второй период (текущий, например "2024-02").
+
+    Возвращает
+    --------
+    dict с ключами plan_total, fact_total, delta_abs, delta_pct,
+    volume_effect, price_effect, mix_effect, unexplained.
+    """
+    from ..pipeline.stages.load import load_tables
+    from .metrics.bridge import period_vs_period
+
+    path = Path(data_dir)
+    if not path.exists() or not path.is_dir():
+        return {"status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
+
+    try:
+        tables = load_tables(path)
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
+
+    finance = tables.get("finance")
+    if finance is None or finance.empty:
+        return {"status": "error", "error_code": "NO_FINANCE", "message": "Таблица finance не найдена или пуста"}
+
+    if metric not in finance.columns:
+        return {
+            "status": "error",
+            "error_code": "UNKNOWN_METRIC",
+            "message": f"Метрика '{metric}' не найдена в колонках finance: {list(finance.columns)}",
+        }
+
+    # Фильтруем по периодам
+    if "period" not in finance.columns:
+        return {"status": "error", "error_code": "NO_PERIOD", "message": "В finance нет колонки period"}
+
+    finance = finance.copy()
+    finance["period"] = finance["period"].astype(str)
+
+    df_a = finance[finance["period"] == period_a]
+    df_b = finance[finance["period"] == period_b]
+
+    if df_a.empty:
+        return {"status": "error", "error_code": "NO_DATA_PERIOD_A", "message": f"Нет данных за период {period_a}"}
+    if df_b.empty:
+        return {"status": "error", "error_code": "NO_DATA_PERIOD_B", "message": f"Нет данных за период {period_b}"}
+
+    # Агрегируем по période
+    agg_a = df_a.groupby("period", dropna=False)[[metric]].sum().reset_index()
+    agg_b = df_b.groupby("period", dropna=False)[[metric]].sum().reset_index()
+
+    # Для bridge нужно значение + объём + цена. Объём — количество записей,
+    # цена — среднее значение на запись.
+    agg_a["_volume"] = df_a.groupby("period").size().values
+    agg_b["_volume"] = df_b.groupby("period").size().values
+    agg_a["_price"] = agg_a[metric] / agg_a["_volume"]
+    agg_b["_price"] = agg_b[metric] / agg_b["_volume"]
+
+    result = period_vs_period(
+        agg_b,  # current
+        agg_a,  # prior
+        value_col=metric,
+        volume_col="_volume",
+        price_col="_price",
+    )
+    if not result.get("available"):
+        return {"status": "error", "error_code": "CALC_ERROR", "message": result.get("assumption", "Ошибка расчёта")}
+
+    return {
+        "status": "ok",
+        "metric": metric,
+        "period_a": period_a,
+        "period_b": period_b,
+        "plan_total": result["plan_total"],
+        "fact_total": result["fact_total"],
+        "delta_abs": result["delta_abs"],
+        "delta_pct": result["delta_pct"],
+        "volume_effect": result["volume_effect"],
+        "price_effect": result["price_effect"],
+        "mix_effect": result["mix_effect"],
+        "unexplained": result["unexplained"],
+        "assumption": (
+            f"Изменение {metric} с {period_a} на {period_b} разложено на эффект "
+            f"объёма ({result['volume_effect']:+.2f}), цены ({result['price_effect']:+.2f}), "
+            f"микса ({result['mix_effect']:+.2f}), нераскрытый остаток ({result['unexplained']:+.2f})."
+        ),
+    }
+
+
 def build_mcp_server():
     """Создать экземпляр FastMCP-сервера (требуется пакет `mcp`)."""
     try:
@@ -183,6 +355,8 @@ def build_mcp_server():
     mcp.tool()(tool_explain_metric)
     mcp.tool()(tool_query_metric)
     mcp.tool()(tool_run_analysis)
+    mcp.tool()(tool_run_scenario)
+    mcp.tool()(tool_explain_variance)
     mcp.tool()(tool_score_deck_plan)
     return mcp
 

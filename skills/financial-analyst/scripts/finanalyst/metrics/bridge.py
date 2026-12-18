@@ -162,6 +162,8 @@ def period_vs_period(
     prior: pd.DataFrame,
     value_col: str = "value",
     period_col: str = "period",
+    volume_col: str | None = None,
+    price_col: str | None = None,
 ) -> dict:
     """Сравнение периода с предыдущим (Period vs Period) с декомпозицией.
 
@@ -183,6 +185,8 @@ def period_vs_period(
         plan=prior,
         fact=current,
         value_col=value_col,
+        volume_col=volume_col,
+        price_col=price_col,
     )
     result["periods"] = {
         "current": periods_current,
