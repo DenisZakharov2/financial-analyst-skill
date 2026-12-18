@@ -7,6 +7,14 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.10 — 2026-12-18 (H: Bridge/Waterfall декомпозиция отклонений)
+
+Новый модуль `metrics/bridge.py` с функциями:
+- `bridge_plan_fact(plan, fact, value_col, ...)` — декомпозиция Факта vs Плана
+  на эффекты объёма, цены и микса (+ unexplained остаток)
+- `period_vs_period(current, prior, ...)` — сравнение периода с предыдущим
+- `bridge_waterfall_series(periods, values)` — данные для Waterfall-диаграммы
+
 ## 3.5.9 — 2026-12-18 (D: удалён CLI-флаг --pii-hmac-key)
 
 `--pii-hmac-key` полностью удалён из CLI (был deprecated в v3.5.3).
