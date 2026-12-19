@@ -37,7 +37,11 @@ def _stage_cohort(p: _Pipeline) -> None:
         as_of_date = None
         if portfolio is not None and "open_date" in portfolio.columns:
             open_dates = pd.to_datetime(portfolio["open_date"], errors="coerce").dropna()
-            close_dates = pd.to_datetime(portfolio["close_date"], errors="coerce").dropna()
+            close_dates = (
+                pd.to_datetime(portfolio["close_date"], errors="coerce").dropna()
+                if "close_date" in portfolio.columns
+                else pd.Series(dtype="datetime64[ns]")
+            )
             if len(open_dates) or len(close_dates):
                 candidates = []
                 if len(open_dates):

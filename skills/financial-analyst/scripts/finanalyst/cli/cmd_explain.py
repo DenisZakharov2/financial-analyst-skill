@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
+
+from ..pipeline.utils import json_response
 
 
 def cmd_explain(args) -> int:
     """Напечатать контракт метрики из реестра (не считая по данным)."""
     from ..explain import explain_metric, explain_metric_json, list_metrics
+    from .cmd_run import _emit_error
 
     if getattr(args, "list", False):
         metrics_list = list_metrics()
         if args.json:
-            print(json.dumps({"metrics": metrics_list}, ensure_ascii=False, indent=2))
+            print(json.dumps(json_response({"metrics": metrics_list}), ensure_ascii=False, indent=2))
         else:
             print(f"Доступно метрик: {len(metrics_list)}")
             for m in metrics_list:
@@ -22,8 +24,12 @@ def cmd_explain(args) -> int:
         return 0
 
     if not args.metric:
-        print("--metric обязателен (или используйте --list для списка метрик)", file=sys.stderr)
-        return 2
+        return _emit_error(
+            "--metric обязателен (или используйте --list для списка метрик)",
+            code=2,
+            error_code="MISSING_METRIC",
+            as_json=bool(getattr(args, "json", False) or getattr(args, "json_errors", False)),
+        )
 
     metrics_data = None
     if getattr(args, "out", None):
@@ -39,7 +45,7 @@ def cmd_explain(args) -> int:
 
     if args.json:
         result = explain_metric_json(args.metric, metrics_data)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(json.dumps(json_response(result), ensure_ascii=False, indent=2))
     else:
         print(explain_metric(args.metric, metrics_data))
     return 0

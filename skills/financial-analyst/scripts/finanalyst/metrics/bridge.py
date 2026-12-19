@@ -97,28 +97,35 @@ def bridge_plan_fact(
     f_agg["_price_w"] = _safe_div(f_agg[value_col], f_agg[volume_col])
 
     # Объединяем план и факт по группам
+    plan_col = f"{value_col}_plan"
+    fact_col = f"{value_col}_fact"
+    volume_plan_col = f"{volume_col}_plan"
+    volume_fact_col = f"{volume_col}_fact"
+    price_plan_col = f"{price_col}_plan"
+    price_fact_col = f"{price_col}_fact"
+
     if available_group_cols:
         merged = p_agg.merge(f_agg, on=available_group_cols, how="outer", suffixes=("_plan", "_fact")).fillna(0)
     else:
         merged = pd.DataFrame({
-            "value_plan": [p_agg[value_col].iloc[0]],
-            "value_fact": [f_agg[value_col].iloc[0]],
-            "volume_plan": [p_agg[volume_col].iloc[0]],
-            "volume_fact": [f_agg[volume_col].iloc[0]],
-            "price_plan": [p_agg["_price_w"].iloc[0]],
-            "price_fact": [f_agg["_price_w"].iloc[0]],
+            plan_col: [p_agg[value_col].iloc[0]],
+            fact_col: [f_agg[value_col].iloc[0]],
+            volume_plan_col: [p_agg[volume_col].iloc[0]],
+            volume_fact_col: [f_agg[volume_col].iloc[0]],
+            price_plan_col: [p_agg["_price_w"].iloc[0]],
+            price_fact_col: [f_agg["_price_w"].iloc[0]],
         })
 
     # Эффекты по формулам Bridge:
     # Volume effect = (V_fact - V_plan) * P_plan
     # Price effect = (P_fact - P_plan) * V_plan
     # Mix effect = (V_fact - V_plan) * (P_fact - P_plan)  (взаимодействие)
-    merged["volume_effect"] = (merged["volume_fact"] - merged["volume_plan"]) * merged["price_plan"]
-    merged["price_effect"] = (merged["price_fact"] - merged["price_plan"]) * merged["volume_plan"]
-    merged["mix_effect"] = (merged["volume_fact"] - merged["volume_plan"]) * (merged["price_fact"] - merged["price_plan"])
+    merged["volume_effect"] = (merged[volume_fact_col] - merged[volume_plan_col]) * merged[price_plan_col]
+    merged["price_effect"] = (merged[price_fact_col] - merged[price_plan_col]) * merged[volume_plan_col]
+    merged["mix_effect"] = (merged[volume_fact_col] - merged[volume_plan_col]) * (merged[price_fact_col] - merged[price_plan_col])
 
-    plan_total = float(merged["value_plan"].sum())
-    fact_total = float(merged["value_fact"].sum())
+    plan_total = float(merged[plan_col].sum())
+    fact_total = float(merged[fact_col].sum())
     delta_abs = fact_total - plan_total
     delta_pct = (delta_abs / plan_total * 100) if plan_total != 0 else None
 
@@ -145,9 +152,9 @@ def bridge_plan_fact(
             group = {c: row[c] for c in available_group_cols}
             rows.append({
                 **group,
-                "plan": round(row["value_plan"], 2),
-                "fact": round(row["value_fact"], 2),
-                "delta": round(row["value_fact"] - row["value_plan"], 2),
+                "plan": round(row[plan_col], 2),
+                "fact": round(row[fact_col], 2),
+                "delta": round(row[fact_col] - row[plan_col], 2),
                 "volume_effect": round(row["volume_effect"], 2),
                 "price_effect": round(row["price_effect"], 2),
                 "mix_effect": round(row["mix_effect"], 2),

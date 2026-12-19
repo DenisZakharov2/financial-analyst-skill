@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..pipeline.utils import json_response
+
 
 def cmd_inspect(args) -> int:
     """Быстрое профилирование каталога данных без запуска полного пайплайна."""
@@ -22,7 +24,7 @@ def cmd_inspect(args) -> int:
         )
     profile = inspect_dataset(data_dir, sample_rows=args.sample_rows)
     if getattr(args, "json", False):
-        print(json.dumps(profile, ensure_ascii=False, indent=2))
+        print(json.dumps(json_response(profile), ensure_ascii=False, indent=2))
     else:
         print(format_inspect_text(profile))
     return 0

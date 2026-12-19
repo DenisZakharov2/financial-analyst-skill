@@ -206,7 +206,6 @@ def tool_run_scenario(
     --------
     dict со статусом, базовым и стресс-сценариями, дельтами.
     """
-    from ..pipeline.stages.load import load_tables
     from .credit_risk import MacroShockConfig, stress_test_credit_risk
 
     path = Path(data_dir)
@@ -214,7 +213,7 @@ def tool_run_scenario(
         return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
 
     try:
-        tables = load_tables(path)
+        tables = _load_cached_tables(path, pii_mode="strict")
     except Exception as exc:  # noqa: BLE001
         return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
 
@@ -272,7 +271,6 @@ def tool_explain_variance(
     dict с ключами plan_total, fact_total, delta_abs, delta_pct,
     volume_effect, price_effect, mix_effect, unexplained.
     """
-    from ..pipeline.stages.load import load_tables
     from .metrics.bridge import period_vs_period
 
     path = Path(data_dir)
@@ -280,7 +278,7 @@ def tool_explain_variance(
         return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "DATA_DIR_NOT_FOUND", "message": f"Каталог не найден: {data_dir}"}
 
     try:
-        tables = load_tables(path)
+        tables = _load_cached_tables(path, pii_mode="strict")
     except Exception as exc:  # noqa: BLE001
         return {"schema_version": SCHEMA_VERSION, "status": "error", "error_code": "LOAD_ERROR", "message": str(exc)}
 

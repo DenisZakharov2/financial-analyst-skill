@@ -23,7 +23,9 @@ from finanalyst.mcp_server import (  # noqa: E402
     tool_inspect_dataset,
     tool_query_metric,
     tool_run_analysis,
+    tool_run_scenario,
     tool_score_deck_plan,
+    tool_explain_variance,
 )
 
 SAMPLE_DIR = str(REPO_ROOT / "skills" / "financial-analyst" / "assets" / "sample")
@@ -136,3 +138,68 @@ class TestMcpRunAnalysis:
         )
         assert res["status"] == "error"
         assert res["exit_code"] != 0
+
+
+class TestMcpRunScenario:
+    def test_run_scenario_ok(self):
+        res = tool_run_scenario(
+            data_dir=SAMPLE_DIR,
+            key_rate_change_bp=100,
+            inflation_change_pct=2.0,
+            unemployment_change_pct=1.0,
+        )
+        assert res["status"] == "ok"
+        assert "macro_shock" in res
+        assert "base" in res
+        assert "stressed" in res
+        assert "delta" in res
+        assert "delta_pct" in res
+
+    def test_run_scenario_missing_dir(self):
+        res = tool_run_scenario(data_dir="/nonexistent/path/12345")
+        assert res["status"] == "error"
+        assert res["error_code"] == "DATA_DIR_NOT_FOUND"
+
+    def test_run_scenario_zero_shock(self):
+        res = tool_run_scenario(data_dir=SAMPLE_DIR)
+        assert res["status"] == "ok"
+        # При нулевом шоке все дельты должны быть нулевыми
+        assert all(v == 0.0 for v in res["delta_pct"].values())
+
+
+class TestMcpExplainVariance:
+    def test_explain_variance_ok(self):
+        res = tool_explain_variance(
+            data_dir=SAMPLE_DIR,
+            metric="interest_income",
+            period_a="2024-01",
+            period_b="2024-02",
+        )
+        assert res["status"] == "ok"
+        assert "plan_total" in res
+        assert "fact_total" in res
+        assert "delta_abs" in res
+        assert "volume_effect" in res
+        assert "price_effect" in res
+        assert "mix_effect" in res
+        assert "unexplained" in res
+
+    def test_explain_variance_missing_dir(self):
+        res = tool_explain_variance(
+            data_dir="/nonexistent/path/12345",
+            metric="interest_income",
+            period_a="2024-01",
+            period_b="2024-02",
+        )
+        assert res["status"] == "error"
+        assert res["error_code"] == "DATA_DIR_NOT_FOUND"
+
+    def test_explain_variance_unknown_metric(self):
+        res = tool_explain_variance(
+            data_dir=SAMPLE_DIR,
+            metric="nonexistent_metric_xyz",
+            period_a="2024-01",
+            period_b="2024-02",
+        )
+        assert res["status"] == "error"
+        assert res["error_code"] == "UNKNOWN_METRIC"

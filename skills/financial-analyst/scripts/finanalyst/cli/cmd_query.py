@@ -81,16 +81,25 @@ def _wrap(name: str, value, explanation: dict | None, unit: str = "ratio", warni
 def cmd_query(args: argparse.Namespace) -> int:
     """Точечный запрос одной метрики (для coding-агентов, P1-2)."""
     from ..core import load_tables
+    from .cmd_run import _emit_error
 
     if not args.data_dir:
-        print("--data-dir обязателен для команды query", file=sys.stderr)
-        return 2
+        return _emit_error(
+            "--data-dir обязателен для команды query",
+            code=2,
+            error_code="MISSING_DATA_DIR",
+            as_json=bool(getattr(args, "json", False) or getattr(args, "json_errors", False)),
+        )
 
     try:
         tables = load_tables(args.data_dir)
     except FileNotFoundError as exc:
-        print(f"Ошибка данных: {exc}", file=sys.stderr)
-        return 2
+        return _emit_error(
+            f"Ошибка данных: {exc}",
+            code=2,
+            error_code="FILE_NOT_FOUND",
+            as_json=bool(getattr(args, "json", False) or getattr(args, "json_errors", False)),
+        )
 
     # --filter KEY=VALUE (можно несколько раз)
     if getattr(args, "filter", None):
@@ -108,8 +117,12 @@ def cmd_query(args: argparse.Namespace) -> int:
 
     result = _compute_single_metric(args.metric, tables)
     if result is None:
-        print(f"Неизвестная метрика или нет данных: {args.metric}", file=sys.stderr)
-        return 2
+        return _emit_error(
+            f"Неизвестная метрика или нет данных: {args.metric}",
+            code=2,
+            error_code="UNKNOWN_METRIC",
+            as_json=bool(getattr(args, "json", False) or getattr(args, "json_errors", False)),
+        )
 
     if args.json:
         from ..pipeline.utils import json_ready, json_response
