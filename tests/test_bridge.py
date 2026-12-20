@@ -7,8 +7,6 @@
 from __future__ import annotations
 
 import pandas as pd
-import pytest
-
 from finanalyst.metrics.bridge import bridge_plan_fact, period_vs_period
 
 

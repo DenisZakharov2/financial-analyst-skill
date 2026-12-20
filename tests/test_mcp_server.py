@@ -20,12 +20,12 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from finanalyst.mcp_server import (  # noqa: E402
     tool_explain_metric,
+    tool_explain_variance,
     tool_inspect_dataset,
     tool_query_metric,
     tool_run_analysis,
     tool_run_scenario,
     tool_score_deck_plan,
-    tool_explain_variance,
 )
 
 SAMPLE_DIR = str(REPO_ROOT / "skills" / "financial-analyst" / "assets" / "sample")
