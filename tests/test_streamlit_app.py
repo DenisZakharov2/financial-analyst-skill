@@ -20,7 +20,7 @@ def test_streamlit_module_imports():
 
 
 def test_streamlit_has_main():
-    """Точка входа main()存在."""
+    """Точка входа main()."""
     assert hasattr(app, "main")
     assert callable(app.main)
 
