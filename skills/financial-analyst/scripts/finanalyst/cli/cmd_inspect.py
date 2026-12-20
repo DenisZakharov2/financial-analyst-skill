@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..pipeline.utils import json_response
-
 
 def cmd_inspect(args) -> int:
     """Быстрое профилирование каталога данных без запуска полного пайплайна."""
     from ..inspect_cmd import format_inspect_text, inspect_dataset
+    from ..pipeline.utils import json_response
     from .cmd_run import _emit_error
 
     data_dir = Path(args.data_dir)

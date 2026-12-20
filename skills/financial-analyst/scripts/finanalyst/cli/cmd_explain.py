@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..pipeline.utils import json_response
-
 
 def cmd_explain(args) -> int:
     """Напечатать контракт метрики из реестра (не считая по данным)."""
     from ..explain import explain_metric, explain_metric_json, list_metrics
+    from ..pipeline.utils import json_response
     from .cmd_run import _emit_error
 
     if getattr(args, "list", False):
