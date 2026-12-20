@@ -14,6 +14,8 @@ RMSE, sMAPE и MASE — MAPE не определён при нулевых фа�
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 import numpy as np
 import pandas as pd
 
@@ -32,7 +34,29 @@ except ImportError:  # pragma: no cover - опциональная зависи�
 
 # Кэш результатов SARIMAX по хэшу (ряда, горизонта, сезональности, экзогенов).
 # Повторные запросы с теми же данными не пересчитывают модель.
-_SARIMAX_CACHE: dict[str, np.ndarray] = {}
+# Ограничен по размеру (LRU), чтобы в долгоживущих процессах (MCP-сервер,
+# Streamlit) память не росла неограниченно.
+_MAX_SARIMAX_CACHE_SIZE = 128
+_SARIMAX_CACHE: "OrderedDict[str, np.ndarray]" = OrderedDict()
+
+
+def _sarimax_cache_get(key: str) -> np.ndarray | None:
+    """Получить значение из кэша с перемещением в конец (LRU)."""
+    if key in _SARIMAX_CACHE:
+        _SARIMAX_CACHE.move_to_end(key)
+        return _SARIMAX_CACHE[key]
+    return None
+
+
+def _sarimax_cache_put(key: str, value: np.ndarray) -> None:
+    """Положить значение в кэш с вытеснением самого старого при превышении лимита."""
+    if key in _SARIMAX_CACHE:
+        _SARIMAX_CACHE.move_to_end(key)
+        _SARIMAX_CACHE[key] = value.copy()
+        return
+    _SARIMAX_CACHE[key] = value.copy()
+    if len(_SARIMAX_CACHE) > _MAX_SARIMAX_CACHE_SIZE:
+        _SARIMAX_CACHE.popitem(last=False)
 
 
 def _sarimax_cache_key(
@@ -219,8 +243,9 @@ def _fit_predict_sarimax(
 
     # Кэш: повторный прогноз с теми же данными — без пересчёта модели
     _cache_key = _sarimax_cache_key(y_train, h, seasonal_period, exog_train, exog_future)
-    if _cache_key in _SARIMAX_CACHE:
-        return _SARIMAX_CACHE[_cache_key].copy()
+    cached = _sarimax_cache_get(_cache_key)
+    if cached is not None:
+        return cached.copy()
 
     # Определяем сезонный период
     use_seasonal = seasonal_period is not None and n >= 2 * seasonal_period
@@ -307,7 +332,7 @@ def _fit_predict_sarimax(
     try:
         forecast = res.forecast(steps=h, exog=exog_future if has_exog else None)
         result = np.asarray(forecast, dtype=float)
-        _SARIMAX_CACHE[_cache_key] = result.copy()
+        _sarimax_cache_put(_cache_key, result)
         return result
     except Exception:  # noqa: BLE001
         return _fit_predict_linear(y_train, h)
