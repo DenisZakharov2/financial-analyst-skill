@@ -422,7 +422,7 @@ def _tracking_error(tables: dict) -> MetricResult:
 @registry.register(
     "allocation_drift",
     unit="ratio",
-    formula="max(|dоля класса_active_t - доля класса_active_0|)",
+    formula="max(|доля класса_active_t - доля класса_active_0|)",
     source_tables=["pension_portfolio"],
     source_columns=["market_value", "period", "asset_class"],
     grain="snapshot",

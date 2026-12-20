@@ -7,6 +7,11 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.17 — 2026-12-20 (лингвистика и тихие исключения)
+
+- **Лингвистика:** исправлена смешанная кириллица/латиница (`dоля` → `доля` в `builtin_metrics.py`, `иPAR-бакетам` → `и PAR-бакетам` в `concentration_hhi.py`, `Дedicated` → `Отдельные` в 4 тест-файлах, `Инvariant` → `Инвариант` в `test_property_redact_invariant.py`); полностью вычищена опечатка «сценарийный» → «сценарный» в коде, UI, тестах и документации; унифицирован термин `фолбэк`.
+- **Качество кода:** 5 тихих блоков `except Exception: pass` (`deck.py`, `reporting.py`, `pipeline/stages/metrics.py`) заменены на `logger.debug(..., exc_info=True)`.
+
 ## 3.5.16 — 2026-12-20 (P: исправления аудита и уборка)
 
 Исправления из post-fix аудита CodereviewFA v3.5.0:
@@ -104,7 +109,7 @@ downcast int64→int32, что снижает пиковую память с 2�
 ## 3.5.6 — 2026-12-18 (A, B, C: когорты, as_of-date, metric-explain.json проверка)
 
 - CLI-флаг `--as-of-date` для переопределения даты среза когорт (правое цензурирование)
-- `_stage_cohort` использует `--as-of-date` с фоллбеком на автоматический расчёт
+- `_stage_cohort` использует `--as-of-date` с фолбэком на автоматический расчёт
 - Регрессионный тест `test_cohort_as_of_date_right_censoring` в `test_cli_extensions.py`
 - `check_skill.py`: проверка побайтового совпадения `metric-explain.json` между
   `skills/financial-analyst/references/` и `scripts/finanalyst/references/`
@@ -527,7 +532,7 @@ Mypy: 103 файла, 0 ошибок. Ruff: все проверки пройде
   - Полная форма конфигурации пайплайна (все модули, параметры прогноза, качество данных)
   - Прогресс-бар с 20 этапами пайплайна в реальном времени
   - Ключевые метрики после завершения: портфель, финансы, юнит-экономика
-  - Сценарийный анализ: таблица сравнения, бар-чарты отклонений, сводка %
+  - Сценарный анализ: таблица сравнения, бар-чарты отклонений, сводка %
   - Графики: портфель (PAR, баланс), воронка, прогноз, комбинированный дашборд
   - Отчёты: скачивание docx/pdf/xlsx/pptx/rtf/html, просмотр metrics.json
   - Entry point: `financial-analyst-streamlit`
@@ -582,7 +587,7 @@ Mypy: 103 файла, 0 ошибок. Ruff: все проверки пройде
 **Добавлено**
 
 - **Сценарный анализ (what-if / sensitivity analysis):**
-  - Новый модуль `finanalyst/scenario.py` — движок сценарийного моделирования
+  - Новый модуль `finanalyst/scenario.py` — движок сценарного моделирования
   - `ScenarioEngine` — запуск пайплайна с разными наборами параметров
   - Встроенные пресеты сценариев: `base`, `stress_rate_up`, `stress_rate_down`, `stress_conversion_drop`, `optimistic`, `regulatory_stress`
   - CLI флаги: `--scenario-list standard|all`, `--scenario PATH` (YAML файл), `--scenario-param PARAM=VALUE`
@@ -605,7 +610,7 @@ Mypy: 103 файла, 0 ошибок. Ruff: все проверки пройде
 - **Statsmodels/SARIMAX** (опциональная зависимость `statsmodels`):
   - `finanalyst/forecast.py`: `_fit_predict_sarimax()` — SARIMAX с автоматическим подбором порядков (p,d,q)×(P,D,Q,m) через AIC
   - Поддержка экзогенных переменных
-  - Фоллбэк на линейный тренд если statsmodels не установлен или ряд короткий (<8 точек)
+  - Фолбэк на линейный тренд, если statsmodels не установлен или ряд короткий (<8 точек)
   - Интеграция в каскад `forecast_advanced`: доступен в `--forecast-model auto` и `--forecast-model sarimax`
   - Зависимость: `statsmodels>=0.14,<1` в extra `statsmodels` в `pyproject.toml`
 

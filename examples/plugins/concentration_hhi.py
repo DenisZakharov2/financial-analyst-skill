@@ -12,7 +12,7 @@ from finanalyst.plugins import PluginContext, register_plugin
     api_version="1.0",
 )
 def concentration_hhi(tables: dict[str, pd.DataFrame], ctx: PluginContext) -> pd.DataFrame:
-    """Рассчитывает HHI (Herfindahl-Hirschman Index) по типам продуктов иPAR-бакетам.
+    """Рассчитывает HHI (Herfindahl-Hirschman Index) по типам продуктов и PAR-бакетам.
 
     HHI = sum(share_i^2), где share_i — доля i-го сегмента в общем балансе.
     Значения: < 1500 — низкая концентрация, 1500-2500 — умеренная, > 2500 — высокая.

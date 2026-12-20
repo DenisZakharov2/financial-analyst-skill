@@ -774,7 +774,7 @@ class StreamingPipeline:
         # 3. Вычисление метрик на агрегированных данных
         metrics = self._compute_metrics(base_results, enable_credit_risk, enable_forecast, enable_drivers)
 
-        # 4. Сценарийный анализ (если включён и данных не слишком много)
+        # 4. Сценарный анализ (если включён и данных не слишком много)
         if enable_scenario and self.total_rows < self.config.skip_credit_risk_above_rows:
             metrics["scenarios"] = self._run_scenarios(base_results)
 
@@ -913,8 +913,8 @@ class StreamingPipeline:
         }
 
     def _run_scenarios(self, base_results: dict) -> dict:
-        """Запуск сценарийного анализа на агрегированных данных."""
-        self.warnings.append("Сценарийный анализ в streaming-режиме: ограничен")
+        """Запуск сценарного анализа на агрегированных данных."""
+        self.warnings.append("Сценарный анализ в streaming-режиме: ограничен")
         return {
             "details": [],
             "summary": {},

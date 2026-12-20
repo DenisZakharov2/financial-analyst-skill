@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import unicodedata
@@ -19,6 +20,8 @@ import pandas as pd
 
 from .core import QualityReport
 from .presentation.quality import DOCX_COLORS, DOCX_SIZES  # noqa: F401  — реэкспорт для обратной совместимости
+
+logger = logging.getLogger(__name__)
 
 PAGE_WIDTH_INCHES = 6.5
 
@@ -283,7 +286,7 @@ def resolve_font() -> Path:
         import matplotlib
         candidates.append(Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf")
     except Exception:  # noqa: BLE001 - matplotlib может отсутствовать
-        pass
+        logger.debug("Шрифт matplotlib недоступен", exc_info=True)
     candidates += [
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
         Path("C:/Windows/Fonts/DejaVuSans.ttf"),
@@ -653,8 +656,8 @@ def write_xlsx(report: ReportData, path: Path) -> Path:
                 try:
                     max_data_len = max(len(str(frame[column].iloc[k])) for k in range(min(len(frame), 100)))
                     data_width = max_data_len + 4
-                except Exception:
-                    pass
+                except Exception:  # noqa: BLE001
+                    logger.debug("Не удалось оценить ширину столбца %s", column, exc_info=True)
             width = max(10, min(38, max(header_width, data_width)))
             ws.column_dimensions[get_column_letter(j)].width = width
         ws.freeze_panes = ws.cell(row=start + 1, column=1)

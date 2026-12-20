@@ -236,8 +236,8 @@ def page_config():
                     value=state.config["drivers"].get("enabled", False),
                 )
 
-            # Сценарийный анализ
-            with st.expander("🎲 Сценарийный анализ (What-if)"):
+            # Сценарный анализ
+            with st.expander("🎲 Сценарный анализ (What-if)"):
                 state.config.setdefault("scenario", {})
                 state.config["scenario"]["enabled"] = st.checkbox(
                     "Включить сценарный анализ",
@@ -447,14 +447,14 @@ def page_results():
 
 
 def page_scenarios():
-    """Страница сценарийного анализа."""
+    """Страница сценарного анализа."""
     state = get_state()
 
-    st.header("🎲 Сценарийный анализ (What-if)")
+    st.header("🎲 Сценарный анализ (What-if)")
 
     if not state.scenario_results:
         st.info(
-            "Сценарийный анализ не запущен. Включите его в конфигурации и запустите пайплайн."
+            "Сценарный анализ не запущен. Включите его в конфигурации и запустите пайплайн."
         )
         return
 

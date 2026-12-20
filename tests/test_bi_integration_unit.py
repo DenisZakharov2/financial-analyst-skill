@@ -1,4 +1,4 @@
-"""Дedicated unit-тесты для finanalyst.bi_integration (BI-экспорт v2.2.0).
+"""Отдельные unit-тесты для finanalyst.bi_integration (BI-экспорт v2.2.0).
 
 Дополняют smoke-тесты из test_v220_modules.py: проверяют реестр,
 экспорт с пустыми данными, обработку неизвестных форматов.

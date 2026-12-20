@@ -1,4 +1,4 @@
-"""Дedicated unit-тесты для finanalyst.memory_efficient (memory-efficient v2.2.0).
+"""Отдельные unit-тесты для finanalyst.memory_efficient (memory-efficient v2.2.0).
 
 Дополняют smoke-тесты из test_v220_modules.py: проверяют крайние случаи
 инкрементальных агрегаторов и слияния.

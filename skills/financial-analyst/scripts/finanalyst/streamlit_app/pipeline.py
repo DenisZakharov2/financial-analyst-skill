@@ -100,7 +100,7 @@ def run_pipeline_with_progress(state: AppState, config: dict) -> int:
             ("Контроль качества", _stage_quality),
             ("Инициализация метрик", _init_metrics_payload),
             ("Плагины", _stage_plugins),
-            ("Сценарийный анализ", _stage_scenario),
+            ("Сценарный анализ", _stage_scenario),
             ("Портфель", _stage_portfolio),
             ("Воронка", _stage_funnel),
             ("A/B отчёт", _stage_ab_report),

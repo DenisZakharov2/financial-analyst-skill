@@ -8,10 +8,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # --------------------------------------------------------------------------
 # Модели плана
@@ -431,7 +434,7 @@ def _render_deck_plan_slide(
         try:
             slide_obj.notes_slide.notes_text_frame.text = str(slide.note)
         except Exception:  # noqa: BLE001
-            pass
+            logger.debug("Не удалось записать заметки к слайду", exc_info=True)
 
 
 def build_deck_plan(
@@ -530,7 +533,7 @@ def _add_notes(slide: Any, note: str | None) -> None:
     try:
         slide.notes_slide.notes_text_frame.text = str(note)
     except Exception:  # noqa: BLE001
-        pass
+        logger.debug("Не удалось записать заметки к слайду", exc_info=True)
 
 
 def _report_timestamp(report: Any, fmt: str = "%d.%m.%Y") -> str:

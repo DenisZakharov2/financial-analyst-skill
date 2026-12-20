@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,8 @@ from ...metrics import build_insights
 from ...security_utils import write_csv_safe
 from ..pipeline import _Pipeline
 from ..utils import flat_values, flatten_metrics, headline_rows, json_ready
+
+logger = logging.getLogger(__name__)
 
 
 def _hash_file(path: Path) -> str:
@@ -148,4 +151,4 @@ def _stage_metrics(p: _Pipeline) -> None:
                 )
             p.metrics_payload["data_drift"] = drift_result
     except Exception:  # noqa: BLE001
-        pass
+        logger.debug("Проверка дрейфа данных пропущена из-за ошибки", exc_info=True)

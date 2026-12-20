@@ -1,4 +1,4 @@
-"""Unit и integration тесты для модуля сценарийного анализа (scenario.py).
+"""Unit и integration тесты для модуля сценарного анализа (scenario.py).
 
 Покрывает:
 - Scenario: apply_to, мультипликативные/аддитивные изменения

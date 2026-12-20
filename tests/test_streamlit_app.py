@@ -1,4 +1,4 @@
-"""Дedicated unit-тесты для finanalyst.streamlit_app (Streamlit UI v2.2.0).
+"""Отдельные unit-тесты для finanalyst.streamlit_app (Streamlit UI v2.2.0).
 
 Проверяют, что модуль импортируется, функции страниц существуют,
 и точка входа main() доступна. Не запускают сам Streamlit (нет браузера).

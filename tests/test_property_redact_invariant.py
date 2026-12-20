@@ -1,6 +1,6 @@
 """Property-based тест: PII-редакция не должна искажать финансовые суммы.
 
-Инvariant: сумма balance после --pii-mode=redact должна равняться сумме до redact.
+Инвариант: сумма balance после --pii-mode=redact должна равняться сумме до redact.
 """
 from __future__ import annotations
 

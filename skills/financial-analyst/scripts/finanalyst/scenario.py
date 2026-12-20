@@ -40,7 +40,7 @@ class ScenarioResult:
 
 
 class ScenarioEngine:
-    """Движок сценарийного анализа."""
+    """Движок сценарного анализа."""
 
     def __init__(
         self,

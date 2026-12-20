@@ -233,7 +233,7 @@ def _fit_predict_sarimax(
                     (защита от зависания на больших выборках).
     """
     if SARIMAX is None:
-        # statsmodels не установлен — фоллбэк на линейный тренд
+        # statsmodels не установлен — фолбэк на линейный тренд
         return _fit_predict_linear(y_train, h)
 
     n = len(y_train)

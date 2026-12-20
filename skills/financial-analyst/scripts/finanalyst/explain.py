@@ -24,13 +24,13 @@ def _catalog_path() -> Path:
         Path(__file__).resolve().parents[0] / "references" / "metric-explain.json",
         # 2. skills/financial-analyst/scripts/finanalyst/references (источник правды) - от исходного файла
         Path(__file__).resolve().parents[2] / "references" / "metric-explain.json",
-        # 3. repo root / references (фоллбек)
+        # 3. repo root / references (фолбэк)
         Path(__file__).resolve().parents[3] / "references" / "metric-explain.json",
     ]
     for c in candidates:
         if c.exists():
             return c
-    # Последний фоллбек - вернуть первый (даже если не существует, чтобы ошибка была понятной)
+    # Последний фолбэк — вернуть первый (даже если не существует, чтобы ошибка была понятной)
     return candidates[0]
 
 
