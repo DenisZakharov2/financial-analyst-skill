@@ -9,12 +9,14 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 
-import numpy as np
-import pandas as pd
+try:  # pandas/numpy нужны только в runtime стадий, а не при импорте пакета
+    import numpy as np
+    import pandas as pd
+except ImportError:  # pragma: no cover - minimal env без pandas/numpy
+    np = None  # type: ignore[assignment]
+    pd = None  # type: ignore[assignment]
 
 from .. import __version__
-from ..metrics import macro_correlation
-from ..reporting import fmt_num
 
 
 def log(args: argparse.Namespace, message: str) -> None:
@@ -32,6 +34,8 @@ def headline_row(label: str, value, unit: str, source: str, digits: int = 2) -> 
 
     For percentage units (%), the display value is multiplied by 100, but raw remains ratio.
     """
+    from ..reporting import fmt_num
+
     raw = value
     if raw is None or (isinstance(raw, float) and np.isnan(raw)):
         raw = None
@@ -195,6 +199,8 @@ def _correlations(survey: pd.DataFrame, industry: str, max_indicators: int = 8,
     Ограничение ``max_indicators`` держит перестановочный тест (2000 итераций
     на пару) в разумном времени: восемь показателей — это 28 пар.
     """
+    from ..metrics import macro_correlation
+
     subset = survey[survey["industry"] == industry]
     wide = (subset.pivot_table(index="period_start", columns="indicator", values="value",
                                aggfunc="first").sort_index())
