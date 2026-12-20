@@ -7,6 +7,19 @@
 
 Полная история до 2.0.0 — в CHANGELOG_ARCHIVE.md.
 
+## 3.5.16 — 2026-12-20 (P: исправления аудита и уборка)
+
+Исправления из post-fix аудита CodereviewFA v3.5.0:
+- `mcp_server.py`: заменены неверные относительные импорты `..pipeline.stages.load` на `_load_cached_tables` (инструменты `run_scenario`, `explain_variance`)
+- `metrics/bridge.py`: хардкод `value_plan`/`value_fact` заменён на динамические имена из `value_col` (поддержка любой метрики, не только `value`)
+- `pipeline/stages/cohort.py`: проверка наличия колонки `close_date` перед `to_datetime`
+- CLI `inspect`/`explain`/`query`: JSON-ответы обёрнуты в `json_response` с `schema_version`, ошибки через `_emit_error` с `error_code` и поддержкой `--json/--json-errors`
+- Убраны иероглифы/иностранные вставки из русскоязычных строк (`не假яет` → `не меняет`, `main()存在` → `main()`, `通过查找` → `через поиск`)
+
+Прочее:
+- `ruff check --fix`: приведён порядок импортов (isort) в тестах
+- Версия синхронизирована во всех манифестах: `pyproject.toml`, `SKILL.md`, `finanalyst/__init__.py`
+
 ## 3.5.15 — 2026-12-18 (N: декомпозиция монолитов)
 
 Разбиты монолитные модули на пакеты с подмодулями (все ≤ 900 строк на файл):
